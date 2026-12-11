@@ -292,6 +292,11 @@ document.addEventListener('touchmove', function (e) {
         qr.make();
         box.innerHTML = qr.createSvgTag({ cellSize: 4, margin: 2, scalable: true });
         box.title = url;
+        // Même hauteur que le bloc titre (titre + sous-titre)
+        const text = document.querySelector('#screen-role .home-head-text');
+        const fit = () => { if (!text) return; const h = Math.round(text.getBoundingClientRect().height); if (h > 40) { box.style.width = h + 'px'; box.style.height = h + 'px'; } };
+        fit(); window.addEventListener('resize', fit); window.addEventListener('load', fit);
+        if (document.fonts && document.fonts.ready) document.fonts.ready.then(fit);
     } catch (error) { box.remove(); }
 })();
 
