@@ -8,7 +8,13 @@ const logDebug = (msg) => {
 
 const checkFirebase = () => {
     if (typeof firebase === 'undefined') return { ok: false, msg: 'script non chargé' + (window.__libFail ? ' : ' + window.__libFail.join(',') : '') };
-    if (!firebase.apps || firebase.apps.length === 0) return { ok: false, msg: 'non initialisé' };
+    if (!firebase.apps || firebase.apps.length === 0) {
+        // Démarrage de secours si le fichier de configuration n'a pas pu le faire.
+        if (!window.QUIZ_FB_CONFIG) return { ok: false, msg: 'configuration non chargée' + (window.__cfgFail ? ' (fichier bloqué)' : '') };
+        try { firebase.initializeApp(window.QUIZ_FB_CONFIG); }
+        catch (error) { return { ok: false, msg: 'démarrage impossible : ' + ((error && (error.code || error.message)) || error) }; }
+        if (typeof startFirebaseMonitor === 'function') startFirebaseMonitor();
+    }
     return { ok: true, msg: 'Firebase OK' };
 };
 
@@ -142,7 +148,10 @@ let lastBuzzedTeam = null;
 
 // Firebase Connection Monitor
 let serverTimeOffset = 0;
-if (typeof firebase !== 'undefined' && firebase.apps.length) {
+let firebaseMonitorStarted = false;
+function startFirebaseMonitor() {
+    if (firebaseMonitorStarted || typeof firebase === 'undefined' || !firebase.apps.length) return;
+    firebaseMonitorStarted = true;
     firebase.database().ref('.info/serverTimeOffset').on('value', (snap) => {
         serverTimeOffset = snap.val() || 0;
     });
@@ -161,6 +170,8 @@ if (typeof firebase !== 'undefined' && firebase.apps.length) {
         }
     });
 }
+
+startFirebaseMonitor();
 
 function showScreen(name) {
     if (!screens[name]) return;
