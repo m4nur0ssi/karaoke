@@ -3379,3 +3379,6 @@ input:checked+.slider-premium:before {
 #screen-role .home-cta { width: 100%; min-height: 60px; padding: 16px; border-radius: 20px; font-size: clamp(1rem, 1.25vw, 1.35rem); font-weight: 800; color: white; cursor: pointer; position: relative; }
 @media (max-width: 1250px) { #screen-role .home-tiles { grid-template-columns: repeat(2, 1fr); } #screen-role .home-tile { min-height: 38vh; } }
 @media (max-width: 700px) { #screen-role .home-tiles { grid-template-columns: 1fr; } #screen-role .home-tile { min-height: 0; } }
+
+/* Propositions affichées comme simple aide (mode arbitre sur cet écran) */
+.hint-btn.hint-info { cursor: default; pointer-events: none; }

@@ -658,6 +658,14 @@ async function nextSong() {
     }
 }
 
+// Mode « À plusieurs sur cet écran » (arbitré, sans salon) : propositions à 5 s de la fin.
+function isLocalRefereeMode() {
+    return !state.soloMode && !state.roomRef && state.gameMode === 'host';
+}
+function hintThreshold() {
+    return isLocalRefereeMode() ? 5 : 10;
+}
+
 function startTimer() {
     clearInterval(state.interval);
     const clock = { startedAt: serverNow(), duration: state.timer };
@@ -667,7 +675,7 @@ function startTimer() {
     state.interval = setInterval(() => {
         state.timer = QuizUtils.remaining(clock, serverNow());
         countdownEl.innerText = state.timer;
-        if (previous > 10 && state.timer <= 10) showHints();
+        if (previous > hintThreshold() && state.timer <= hintThreshold()) showHints();
         previous = state.timer;
         if (state.timer <= 0) { clearInterval(state.interval); handleTimeout(); }
     }, 200);
@@ -798,7 +806,7 @@ function handleTimeout() {
 }
 
 function showHints() {
-    if (state.gameMode === 'host') return;
+    if (state.gameMode === 'host' && !isLocalRefereeMode()) return;
     if (!state.currentSong || !state.currentSong.hints) return;
 
     const hints = document.getElementById('hints');
@@ -810,14 +818,15 @@ function showHints() {
         if (labels[idx]) {
             btn.innerText = labels[idx];
             btn.classList.remove('hidden');
-            // Re-bind click
-            btn.onclick = () => selectArtist(labels[idx]);
+            // Re-bind click (en mode arbitre local, les propositions sont une aide : on répond en buzzant)
+            btn.onclick = isLocalRefereeMode() ? null : () => selectArtist(labels[idx]);
+            btn.classList.toggle('hint-info', isLocalRefereeMode());
         } else {
             btn.classList.add('hidden');
         }
     });
 
-    if (state.gameMode === 'buttons') {
+    if (state.gameMode === 'buttons' || isLocalRefereeMode()) {
         hints.classList.remove('hidden');
     } else if (state.gameMode === 'oral') {
         if (state.roomRef) {
@@ -1022,7 +1031,7 @@ btnWrong.addEventListener('click', () => {
                 answer: null,
                 vocalAnswer: null,
                 buzz: null,
-                showHintsToPlayer: state.gameMode === 'buttons' || state.timer <= 10
+                showHintsToPlayer: state.gameMode === 'buttons' || state.timer <= hintThreshold()
             });
         }
         lastBuzzedTeam = null;
@@ -1038,8 +1047,13 @@ btnWrong.addEventListener('click', () => {
 
             // Restore host UI elements hidden during buzz
             countdownEl.classList.remove('hidden');
-            if (!soloOralMode && (state.timer <= 10 || state.gameMode === 'buttons')) {
+            if (!soloOralMode && (state.timer <= hintThreshold() || state.gameMode === 'buttons')) {
                 showHints(); // This will unhide hintsEl or update Firebase for players
+            }
+            // Plusieurs équipes sur cet écran : toutes les équipes peuvent rebuzzer.
+            if (!state.soloMode && state.gameMode !== 'buttons') {
+                const teamsArea = document.getElementById('teams-action');
+                if (teamsArea) teamsArea.classList.remove('hidden');
             }
 
             // Re-show solo buzz if it was hidden
