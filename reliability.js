@@ -2,7 +2,8 @@
 const serverNow = () => Date.now() + serverTimeOffset;
 let authPromise;
 function ensureQuizAuth() {
-    if (!checkFirebase().ok || !firebase.auth) return Promise.reject(new Error('Firebase indisponible. Le mode solo reste accessible.'));
+    const fb = checkFirebase();
+    if (!fb.ok || !firebase.auth) return Promise.reject(new Error('Firebase indisponible (' + (!fb.ok ? fb.msg : 'module de connexion non chargé') + '). Le mode solo reste accessible.'));
     if (firebase.auth().currentUser) return Promise.resolve(firebase.auth().currentUser);
     // Safari peut refuser le stockage (cookies bloqués, navigation privée) : on retombe alors sur une session en mémoire.
     if (!authPromise) authPromise = firebase.auth().setPersistence(firebase.auth.Auth.Persistence.SESSION)

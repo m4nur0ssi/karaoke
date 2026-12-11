@@ -7,8 +7,8 @@ const logDebug = (msg) => {
 };
 
 const checkFirebase = () => {
-    if (typeof firebase === 'undefined') return { ok: false, msg: 'Firebase Script non chargé' };
-    if (!firebase.apps || firebase.apps.length === 0) return { ok: false, msg: 'Firebase non initialisé' };
+    if (typeof firebase === 'undefined') return { ok: false, msg: 'script non chargé' + (window.__libFail ? ' : ' + window.__libFail.join(',') : '') };
+    if (!firebase.apps || firebase.apps.length === 0) return { ok: false, msg: 'non initialisé' };
     return { ok: true, msg: 'Firebase OK' };
 };
 
