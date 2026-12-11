@@ -3384,3 +3384,16 @@ input:checked+.slider-premium:before {
 .hint-btn.hint-info { cursor: default; pointer-events: none; }
 /* Proposition déjà tentée (mauvaise) */
 .hint-btn.hint-wrong { opacity: .35; text-decoration: line-through; cursor: not-allowed; }
+
+/* Téléphone : le chrono et le bouton BUZZ tiennent dans l'écran, réponse empilée lisible */
+@media (max-width: 700px) {
+  #screen-game .now-playing { height: auto; min-height: 0; padding: 18px 0 22px; gap: 14px; flex-shrink: 0; }
+  #screen-game #countdown { font-size: clamp(4rem, 13vh, 7rem) !important; margin-top: 0; }
+  #screen-game .solo-buzz-container { padding: 14px 10px 30px; }
+  #screen-game .huge-buzz-btn:not(.mini-buzz) { width: min(240px, 64vw, 30vh); height: min(240px, 64vw, 30vh); border-width: 8px; }
+  #reveal-card .reveal-content { flex-direction: column; align-items: center; gap: 14px; padding: 0 20px; text-align: center; }
+  #reveal-card .mini-cover { width: min(52vw, 26vh) !important; height: min(52vw, 26vh) !important; min-width: 0 !important; flex: none !important; border-radius: 22px !important; }
+  #reveal-card .reveal-info { width: 100%; text-align: center; }
+  #reveal-card #reveal-artist { font-size: clamp(1.8rem, 8vw, 2.6rem) !important; line-height: 1.1; overflow-wrap: anywhere; margin: 0 0 6px; }
+  #reveal-card #reveal-title { font-size: clamp(1.2rem, 5.5vw, 1.7rem) !important; line-height: 1.2; overflow-wrap: anywhere; margin: 0; }
+}
