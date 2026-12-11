@@ -3406,3 +3406,6 @@ input:checked+.slider-premium:before {
   font-weight: 800; line-height: 1.2; text-align: center; white-space: normal; overflow-wrap: anywhere; cursor: pointer; }
 .team-pick-btn.selected { background: var(--secondary); border-color: var(--secondary); color: var(--bg-dark, #0b0b14); box-shadow: 0 0 22px rgba(0, 242, 254, .45); }
 .team-pick-msg { margin: 0; padding: 16px 12px; text-align: center; font-size: clamp(1rem, 4.4vw, 1.2rem); line-height: 1.35; opacity: .85; }
+
+/* Tests de son retirés de l'interface */
+#btn-check-sound, #sound-check, #btn-test-audio { display: none !important; }

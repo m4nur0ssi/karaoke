@@ -12,6 +12,7 @@ const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; cha
     '.mp3': 'audio/mpeg', '.wav': 'audio/wav', '.woff2': 'font/woff2' };
 function isPublic(relative) {
     return PUBLIC_FILES.has(relative) || /^theme_[a-z0-9]+\.(png|jpg)$/.test(relative) ||
+        /^vendor\/firebase-(app|auth|database)-compat\.js$/.test(relative) ||
         /^photo\/[a-zA-Z0-9 _.-]+\.(png|jpg|jpeg|webp)$/i.test(relative);
 }
 function createServer({ root = __dirname, tls } = {}) {
