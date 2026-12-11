@@ -3439,3 +3439,20 @@ input:checked+.slider-premium:before {
 body:has(#screen-game.active) .room-qr { width: 90px; height: 90px; }
 body:has(#screen-game.active) .room-qr-text { font-size: .8rem; }
 body:has(#screen-game.active) .room-qr-text strong { font-size: 1.1rem; }
+
+/* Téléphone joueur : tout visible sans défiler (scores, statut, joker, 4 propositions en 2×2) */
+body:has(#player-game:not(.hidden)) .preflight { display: none !important; }
+@media (max-width: 700px) {
+  #screen-player:has(#player-game:not(.hidden)) { padding: 6px 12px 10px !important; justify-content: flex-start !important; overflow: hidden !important; }
+  #player-game { width: 100%; gap: 10px !important; justify-content: flex-start !important; }
+  #player-game #player-countdown { font-size: 1.1rem; min-height: 0; }
+  #player-game .player-room-badge { margin: 0 !important; font-size: .75rem; opacity: .7; }
+  #player-game .player-scoreboard { margin: 0 auto !important; gap: 8px; }
+  #player-game .psb-team { padding: 6px 6px; border-radius: 14px; }
+  #player-game .psb-score { font-size: clamp(1.3rem, 6.5vw, 1.8rem); }
+  #player-game .waiting-msg { margin: 0 !important; padding: 8px 16px !important; font-size: clamp(.95rem, 4.4vw, 1.2rem) !important; }
+  #player-game #btn-player-joker { margin: 0 !important; padding: 8px 22px !important; font-size: .95rem !important; }
+  #player-game .player-choices { display: grid !important; grid-template-columns: 1fr 1fr !important; gap: 10px !important; padding: 0 !important; margin: 0 !important; width: 100%; }
+  #player-game .player-choices .choice-btn { min-height: 72px; padding: 10px 8px !important; font-size: clamp(.95rem, 4.3vw, 1.15rem) !important; line-height: 1.15; white-space: normal; overflow-wrap: anywhere; margin: 0 !important; }
+  #player-game .huge-buzz-btn:not(.mini-buzz) { width: min(230px, 60vw, 32vh) !important; height: min(230px, 60vw, 32vh) !important; }
+}
