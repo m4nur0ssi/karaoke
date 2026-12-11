@@ -26,7 +26,7 @@
         }
     </style>
     <title>Musical Quiz 2026</title>
-    <link rel="stylesheet" href="style.css?v=2026_v58.3">
+    <link rel="stylesheet" href="style.css?v=2026_v58.4">
     <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;600;800&display=swap" rel="stylesheet">
 </head>
 
@@ -34,10 +34,6 @@
     <nav class="menu-bar">
         <button id="nav-home" class="nav-btn">Accueil</button>
         <div id="room-code-display" class="room-code-tag hidden">ROOM: <span id="current-room-id">----</span></div>
-        <div id="room-qr-panel" class="room-qr-panel hidden" aria-label="QR code pour rejoindre le salon">
-            <div id="room-qr" class="room-qr"></div>
-            <div class="room-qr-text">Scannez pour rejoindre<br><strong id="room-qr-code">----</strong></div>
-        </div>
         <div class="team-scores">
             <span id="score-team-1" class="score-chip"></span>
             <span id="score-team-2" class="score-chip"></span>
@@ -448,6 +444,10 @@
 
     <!-- Firebase SDK (Compat) -->
     <script>window.__scriptErrors=[];window.addEventListener('error',function(e){if(e&&e.filename&&/vendor\//.test(e.filename))window.__scriptErrors.push((e.filename.split('/').pop().split('?')[0])+': '+e.message);},true);</script>
+    <div id="room-qr-panel" class="room-qr-panel hidden" aria-label="QR code pour rejoindre le salon">
+        <div id="room-qr" class="room-qr"></div>
+        <div class="room-qr-text">Scannez pour rejoindre<br><strong id="room-qr-code">----</strong></div>
+    </div>
     <script src="vendor/lib-qr.js?v=1.4.4"></script>
     <script src="vendor/lib-core.js?v=10.7.1" onerror="window.__libFail=(window.__libFail||[]).concat('core')"></script>
     <script src="vendor/lib-id.js?v=10.7.1" onerror="window.__libFail=(window.__libFail||[]).concat('id')"></script>
@@ -460,15 +460,15 @@
 
     <div id="version-tag"
         style="position: fixed; bottom: 5px; right: 5px; font-size: 8px; opacity: 0.3; color: white; pointer-events: none;">
-        v58.3</div>
+        v58.4</div>
 
-    <script src="quiz-config.js?v=2026_v58.3" onerror="window.__cfgFail=true"></script>
-    <script src="songs-data.js?v=2026_v58.3"></script>
-    <script src="quiz-utils.js?v=2026_v58.3"></script>
-    <script src="script.js?v=2026_v58.3"></script>
-    <script src="reliability.js?v=2026_v58.3"></script>
-    <script src="lobby.js?v=2026_v58.3"></script>
-    <script src="game.js?v=2026_v58.3"></script>
+    <script src="quiz-config.js?v=2026_v58.4" onerror="window.__cfgFail=true"></script>
+    <script src="songs-data.js?v=2026_v58.4"></script>
+    <script src="quiz-utils.js?v=2026_v58.4"></script>
+    <script src="script.js?v=2026_v58.4"></script>
+    <script src="reliability.js?v=2026_v58.4"></script>
+    <script src="lobby.js?v=2026_v58.4"></script>
+    <script src="game.js?v=2026_v58.4"></script>
 </body>
 
 </html>
