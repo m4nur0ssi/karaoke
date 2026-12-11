@@ -294,3 +294,49 @@ document.addEventListener('touchmove', function (e) {
         box.title = url;
     } catch (error) { box.remove(); }
 })();
+
+// QR code « rejoindre le salon » : affiché chez l'hôte tant qu'un salon est ouvert.
+// Il ouvre le site avec ?room=CODE, ce qui remplit directement l'écran Rejoindre.
+(function setupRoomQr() {
+    const display = document.getElementById('room-code-display');
+    const codeEl = document.getElementById('current-room-id');
+    const panel = document.getElementById('room-qr-panel');
+    const box = document.getElementById('room-qr');
+    const label = document.getElementById('room-qr-code');
+    if (!display || !codeEl || !panel || !box) return;
+    let shown = '';
+    const update = () => {
+        const code = (codeEl.textContent || '').trim().toUpperCase();
+        const active = !display.classList.contains('hidden') && /^[A-Z0-9]{6}$/.test(code) && state.role === 'host' && !!state.roomRef;
+        panel.classList.toggle('hidden', !active);
+        if (!active || code === shown || typeof qrcode !== 'function') return;
+        try {
+            const qr = qrcode(0, 'M');
+            qr.addData(location.origin + location.pathname + '?room=' + code);
+            qr.make();
+            box.innerHTML = qr.createSvgTag({ cellSize: 4, margin: 2, scalable: true });
+            if (label) label.textContent = code;
+            shown = code;
+        } catch (error) { panel.classList.add('hidden'); }
+    };
+    new MutationObserver(update).observe(display, { attributes: true, attributeFilter: ['class'], childList: true, subtree: true, characterData: true });
+    setInterval(update, 1000);
+    update();
+})();
+
+// Arrivée par le QR code du salon : ouvre « Rejoindre » avec le code déjà saisi.
+(function joinFromLink() {
+    const code = (new URLSearchParams(location.search).get('room') || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+    if (code.length !== 6) return;
+    const go = () => {
+        const btn = document.getElementById('btn-role-player');
+        const input = document.getElementById('input-room-code');
+        if (!btn || !input) return;
+        btn.click();
+        input.value = code;
+        input.dispatchEvent(new Event('input'));
+        // Retire ?room= de l'adresse pour qu'un rechargement ne relance pas la saisie.
+        try { history.replaceState(null, '', location.pathname); } catch (e) {}
+    };
+    if (document.readyState === 'complete') setTimeout(go, 300); else window.addEventListener('load', () => setTimeout(go, 300));
+})();

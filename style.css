@@ -3426,3 +3426,16 @@ input:checked+.slider-premium:before {
 #screen-role .home-qr { align-self: stretch; aspect-ratio: 1 / 1; height: auto; min-height: 90px; background: #fff; border-radius: 14px; padding: 6px; box-sizing: border-box; flex: none; }
 #screen-role .home-qr svg { display: block; width: 100%; height: 100%; }
 @media (max-width: 700px) { #screen-role .home-qr { display: none; } }
+
+/* QR code « rejoindre le salon » chez l'hôte */
+.room-qr-panel { position: fixed; right: 18px; bottom: 18px; z-index: 2500; display: flex; align-items: center; gap: 12px;
+  padding: 10px 14px 10px 10px; border-radius: 18px; background: rgba(12, 10, 24, .92); border: 2px solid var(--secondary);
+  box-shadow: 0 0 24px rgba(0, 242, 254, .35); color: #fff; }
+.room-qr-panel.hidden { display: none; }
+.room-qr { width: 140px; height: 140px; background: #fff; border-radius: 10px; padding: 4px; box-sizing: border-box; }
+.room-qr svg { display: block; width: 100%; height: 100%; }
+.room-qr-text { font-size: .95rem; line-height: 1.3; text-align: center; }
+.room-qr-text strong { font-size: 1.5rem; letter-spacing: .08em; color: var(--secondary); }
+body:has(#screen-game.active) .room-qr { width: 90px; height: 90px; }
+body:has(#screen-game.active) .room-qr-text { font-size: .8rem; }
+body:has(#screen-game.active) .room-qr-text strong { font-size: 1.1rem; }
