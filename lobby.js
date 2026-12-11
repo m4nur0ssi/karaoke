@@ -453,6 +453,7 @@ function updateScores() {
 
 window.updatePlayerInterface = (roomData) => {
     if (!roomData) return;
+    renderPlayerScoreboard(roomData.scores);
     state.roundId = roomData.roundId;
     state.remoteStatus = roomData.status;
     state.remoteClock = roomData.clock;
@@ -984,3 +985,14 @@ function showPlayerChoices(choices) {
     select.addEventListener('change', render);
     render();
 })();
+
+
+// Tableau des scores permanent sur le téléphone des joueurs (toutes les équipes, la sienne en surbrillance)
+function renderPlayerScoreboard(scores) {
+    const board = document.getElementById('player-scoreboard');
+    if (!board) return;
+    const list = Array.isArray(scores) ? scores : (scores ? Object.values(scores) : []);
+    if (!list.length) { board.classList.add('hidden'); return; }
+    board.classList.remove('hidden');
+    board.innerHTML = list.map((t, i) => t ? `<div class="psb-team${i === state.myTeamIdx ? ' mine' : ''}"><span class="psb-name">${QuizUtils.escapeHTML(t.name)}</span><span class="psb-score">${QuizUtils.escapeHTML(t.score)}</span></div>` : '').join('');
+}

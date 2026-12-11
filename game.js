@@ -1,3 +1,10 @@
+// Mise à jour du salon : Firebase refuse les valeurs "undefined" (ex. pochette inconnue), on les remplace par null.
+function roomUpdate(data) {
+    if (!state.roomRef) return Promise.resolve();
+    const clean = {};
+    Object.keys(data || {}).forEach(key => { clean[key] = data[key] === undefined ? null : data[key]; });
+    return state.roomRef.update(clean).catch(error => { console.error(error); });
+}
 /**
  * GAME LOGIC - STITCH 2026
  */
@@ -394,7 +401,7 @@ async function nextSong() {
         // Sync loading status to players & Reset states
         const jokerAvailable = Math.random() < 0.20; // 20% chance
         if (state.roomRef) {
-            state.roomRef.update({
+            roomUpdate({
                 status: 'loading',
                 roundId: state.roundId,
                 clock: null,
@@ -555,7 +562,7 @@ async function nextSong() {
 
             // Sync loading status to players & Reset states
             if (state.roomRef) {
-                state.roomRef.update({
+                roomUpdate({
                     status: 'loading',
                     audioUrl: result.audio,
                     mysteryRate: state.mysteryRate,
@@ -671,7 +678,7 @@ function startTimer() {
     clearInterval(state.interval);
     const clock = { startedAt: serverNow(), duration: state.timer };
     state.clock = clock;
-    if (state.roomRef) state.roomRef.update({ clock, status: 'playing', audioPosition: audioPlayer.currentTime, timestamp: clock.startedAt }).catch(reportConnectionError);
+    if (state.roomRef) roomUpdate({ clock, status: 'playing', audioPosition: audioPlayer.currentTime, timestamp: clock.startedAt }).catch(reportConnectionError);
     let previous = state.timer;
     state.interval = setInterval(() => {
         state.timer = QuizUtils.remaining(clock, serverNow());
@@ -699,7 +706,7 @@ function handleRemoteBuzz(teamIdx) {
     lastBuzzedTeam = teamIdx;
 
     if (state.roomRef) {
-        state.roomRef.update({
+        roomUpdate({
             status: 'buzzed',
             buzzerTeam: teamIdx,
             buzzerName: state.teams[teamIdx].name
@@ -831,7 +838,7 @@ function showHints() {
         hints.classList.remove('hidden');
     } else if (state.gameMode === 'oral') {
         if (state.roomRef) {
-            state.roomRef.update({
+            roomUpdate({
                 showHintsToPlayer: true,
                 choices: state.currentSong.hints
             });
@@ -904,7 +911,7 @@ function victory(keepPlaying = false) {
         const bravoText = document.querySelector('.feedback-text');
         if (bravoText) updateData.feedbackMsg = bravoText.innerText;
 
-        state.roomRef.update(updateData);
+        roomUpdate(updateData);
     }
 
     revealCard.classList.remove('hidden');
@@ -963,7 +970,7 @@ btnCorrect.addEventListener('click', () => {
             if (jokerBtn) jokerBtn.classList.add('used');
 
             if (state.roomRef) {
-                state.roomRef.update({ jokers: state.jokers });
+                roomUpdate({ jokers: state.jokers });
             }
             state.activeJoker = null;
         }
@@ -1047,7 +1054,7 @@ btnWrong.addEventListener('click', () => {
         if (state.roundId !== roundId || state.screen !== 'game') return;
         state.answerPending = false;
         if (state.roomRef) {
-            state.roomRef.update({
+            roomUpdate({
                 status: 'playing',
                 buzzerTeam: null,
                 buzzerName: null,
@@ -1134,7 +1141,7 @@ function displayFeedback(text, className, keepBuzzer = false) {
             updateData.buzzerTeam = lastBuzzedTeam;
             updateData.buzzerName = state.teams[lastBuzzedTeam].name;
         }
-        state.roomRef.update(updateData);
+        roomUpdate(updateData);
     }
 }
 window.displayFeedback = displayFeedback;
@@ -1186,11 +1193,11 @@ const handleBuzz = async (idx) => {
             if (state.gameMode === 'oral' || !state.gameMode) {
                 // En mode oral remote, on attend 5s avant de montrer les propositions au joueur
                 if (state.roomRef) {
-                    state.roomRef.update({ showHintsToPlayer: false });
+                    roomUpdate({ showHintsToPlayer: false });
                     setTimeout(() => {
                         // Si on est toujours en train d'attendre la réponse du buzzer
                         if (!state.isPlaying && lastBuzzedTeam !== null) {
-                            state.roomRef.update({ showHintsToPlayer: true });
+                            roomUpdate({ showHintsToPlayer: true });
                         }
                     }, 5000);
                 }
@@ -1252,7 +1259,7 @@ function activateJoker(teamIdx) {
     }
 
     if (state.role === 'player' && state.roomRef) {
-        state.roomRef.update({ activeJoker: newVal });
+        roomUpdate({ activeJoker: newVal });
     }
 }
 
@@ -1358,7 +1365,7 @@ async function launchWheelOfFate(modifier) {
         if (wheelExplanation) wheelExplanation.classList.add('hidden');
 
         if (state.roomRef) {
-            state.roomRef.update({
+            roomUpdate({
                 status: 'wheel_waiting',
                 wheelTeamIdx: luckyTeamIdx,
                 wheelTeamName: luckyTeamName,
@@ -1367,7 +1374,7 @@ async function launchWheelOfFate(modifier) {
         }
 
         const doSpin = () => {
-            if (state.roomRef) state.roomRef.update({ status: 'wheel_spinning' });
+            if (state.roomRef) roomUpdate({ status: 'wheel_spinning' });
             playTone(880, 'sine', 0.1);
             teamZone.classList.add('hidden');
             slotWindow.classList.remove('hidden');
@@ -1428,7 +1435,7 @@ async function launchWheelOfFate(modifier) {
                     modal.classList.add('hidden');
                     if (wheelExplanation) wheelExplanation.classList.add('hidden');
                     if (state.roomRef) {
-                        state.roomRef.update({ status: 'loading', wheelTeamIdx: null, wheelTeamName: null, wheelSpin: null });
+                        roomUpdate({ status: 'loading', wheelTeamIdx: null, wheelTeamName: null, wheelSpin: null });
                     }
                     if (state.roomRef) state.roomRef.child('wheelSpin').off('value', wheelSpinListener);
                     resolve();
@@ -1574,7 +1581,7 @@ function showResults() {
         }
 
         if (state.roomRef) {
-            state.roomRef.update({
+            roomUpdate({
                 status: 'finished',
                 scores: activeTeams.map(t => ({ name: t.name, score: t.score }))
             });

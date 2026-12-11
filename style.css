@@ -3409,3 +3409,12 @@ input:checked+.slider-premium:before {
 
 /* Tests de son retirés de l'interface */
 #btn-check-sound, #sound-check, #btn-test-audio { display: none !important; }
+
+/* Scores de toutes les équipes sur le téléphone des joueurs */
+.player-scoreboard { display: flex; gap: 10px; width: 100%; max-width: 520px; margin: 8px auto 4px; }
+.player-scoreboard.hidden { display: none; }
+.psb-team { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 10px 8px;
+  border-radius: 18px; background: rgba(255,255,255,.07); border: 2px solid rgba(255,255,255,.12); }
+.psb-team.mine { border-color: var(--secondary); box-shadow: 0 0 16px rgba(0,242,254,.35); }
+.psb-name { font-size: clamp(.85rem, 3.8vw, 1.05rem); font-weight: 800; text-transform: uppercase; text-align: center; overflow-wrap: anywhere; line-height: 1.15; }
+.psb-score { font-size: clamp(1.6rem, 8vw, 2.2rem); font-weight: 900; color: var(--secondary); line-height: 1; }
