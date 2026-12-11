@@ -234,7 +234,7 @@ async function fetchTeams(code) {
 function showTeamsError(error) {
     reportConnectionError(error);
     const code = error?.code || error?.message || '';
-    selectTeamJoin.innerHTML = '<option value="">Connexion à Firebase impossible' + (code ? ' (' + String(code).replace(/[<>&"]/g, '').slice(0, 140) + ')' : '') + '. Retapez le code pour réessayer.</option>';
+    selectTeamJoin.innerHTML = '<option value="">Connexion à Firebase impossible' + (code ? ' (' + String(code).replace(/[<>&"]/g, '').slice(0, 300) + ')' : '') + '. Retapez le code pour réessayer.</option>';
     btnJoinRoom.disabled = true;
 }
 inputRoomCode.maxLength = 6;

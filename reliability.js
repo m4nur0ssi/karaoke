@@ -1,9 +1,28 @@
 /* Shared connection, preparation and host review helpers. */
 const serverNow = () => Date.now() + serverTimeOffset;
 let authPromise;
-function ensureQuizAuth() {
-    const fb = checkFirebase();
-    if (!fb.ok || !firebase.auth) return Promise.reject(new Error('Firebase indisponible (' + (!fb.ok ? fb.msg : 'module de connexion non chargé') + '). Le mode solo reste accessible.'));
+// Recharge le module de connexion s'il n'a pas pu être chargé au démarrage.
+function loadAuthModule() {
+    return new Promise(resolve => {
+        if (typeof firebase !== 'undefined' && firebase.auth) return resolve('');
+        const tag = document.createElement('script');
+        tag.src = 'vendor/lib-id.js?v=10.7.1&retry=' + Date.now();
+        tag.onload = () => resolve(firebase.auth ? '' : 'chargé mais inactif');
+        tag.onerror = () => resolve('fichier bloqué');
+        document.head.appendChild(tag);
+    });
+}
+async function ensureQuizAuth() {
+    let fb = checkFirebase();
+    if (fb.ok && !firebase.auth) {
+        const retry = await loadAuthModule();
+        fb = checkFirebase();
+        if (!firebase.auth) {
+            const errs = (window.__scriptErrors || []).concat(window.__libFail ? ['bloqués : ' + window.__libFail.join(',')] : []);
+            throw new Error('Firebase indisponible (module de connexion : ' + (retry || 'absent') + (errs.length ? ' — ' + errs.join(' | ') : '') + '). Le mode solo reste accessible.');
+        }
+    }
+    if (!fb.ok) throw new Error('Firebase indisponible (' + fb.msg + '). Le mode solo reste accessible.');
     if (firebase.auth().currentUser) return Promise.resolve(firebase.auth().currentUser);
     // Safari peut refuser le stockage (cookies bloqués, navigation privée) : on retombe alors sur une session en mémoire.
     if (!authPromise) authPromise = firebase.auth().setPersistence(firebase.auth.Auth.Persistence.SESSION)
@@ -14,7 +33,7 @@ function ensureQuizAuth() {
 }
 function reportConnectionError(error) {
     console.error(error);
-    const message = /auth\/(configuration-not-found|operation-not-allowed)/.test(error?.code || '') ? 'Salons indisponibles : activez Authentication puis la connexion anonyme dans Firebase. Solo disponible.' : 'Connexion refusée ou interrompue. Vérifiez le réseau, l’authentification anonyme et les règles Firebase.' + (error?.code || error?.message ? ` [${String(error.code || error.message).slice(0, 80)}]` : '');
+    const message = /auth\/(configuration-not-found|operation-not-allowed)/.test(error?.code || '') ? 'Salons indisponibles : activez Authentication puis la connexion anonyme dans Firebase. Solo disponible.' : 'Connexion refusée ou interrompue. Vérifiez le réseau, l’authentification anonyme et les règles Firebase.' + (error?.code || error?.message ? ` [${String(error.code || error.message).slice(0, 300)}]` : '');
     state.connectionError = message;
     document.getElementById('connection-check').textContent = message;
     const status = document.getElementById('player-status-msg');
