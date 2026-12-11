@@ -309,6 +309,8 @@ document.addEventListener('touchmove', function (e) {
     const box = document.getElementById('room-qr');
     const label = document.getElementById('room-qr-code');
     if (!display || !codeEl || !panel || !box) return;
+    // Sorti de la barre de menu (son flou d'arrière-plan décalerait la position fixe).
+    document.body.appendChild(panel);
     let shown = '';
     const update = () => {
         const code = (codeEl.textContent || '').trim().toUpperCase();
