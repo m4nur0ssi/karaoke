@@ -26,7 +26,7 @@
         }
     </style>
     <title>Musical Quiz 2026</title>
-    <link rel="stylesheet" href="style.css?v=2026_v57.1">
+    <link rel="stylesheet" href="style.css?v=2026_v57.2">
     <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;600;800&display=swap" rel="stylesheet">
 </head>
 
@@ -304,7 +304,8 @@
 
                     <div class="field-group">
                         <label class="field-label">VOTRE ÉQUIPE</label>
-                        <select id="select-team-join" class="lobby-select">
+                        <div id="team-pick" class="team-pick" role="radiogroup" aria-label="Votre équipe"></div>
+                        <select id="select-team-join" class="lobby-select team-select-hidden" aria-hidden="true" tabindex="-1">
                             <option value="0">ÉQUIPE 1</option>
                             <option value="1">ÉQUIPE 2</option>
                             <option value="2">ÉQUIPE 3</option>
@@ -447,15 +448,15 @@
 
     <div id="version-tag"
         style="position: fixed; bottom: 5px; right: 5px; font-size: 8px; opacity: 0.3; color: white; pointer-events: none;">
-        v57.1</div>
+        v57.2</div>
 
-    <script src="firebase-config.js?v=2026_v57.1"></script>
-    <script src="songs-data.js?v=2026_v57.1"></script>
+    <script src="firebase-config.js?v=2026_v57.2"></script>
+    <script src="songs-data.js?v=2026_v57.2"></script>
     <script src="quiz-utils.js"></script>
-    <script src="script.js?v=2026_v57.1"></script>
+    <script src="script.js?v=2026_v57.2"></script>
     <script src="reliability.js"></script>
-    <script src="lobby.js?v=2026_v57.1"></script>
-    <script src="game.js?v=2026_v57.1"></script>
+    <script src="lobby.js?v=2026_v57.2"></script>
+    <script src="game.js?v=2026_v57.2"></script>
 </body>
 
 </html>

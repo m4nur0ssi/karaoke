@@ -3397,3 +3397,12 @@ input:checked+.slider-premium:before {
   #reveal-card #reveal-artist { font-size: clamp(1.8rem, 8vw, 2.6rem) !important; line-height: 1.1; overflow-wrap: anywhere; margin: 0 0 6px; }
   #reveal-card #reveal-title { font-size: clamp(1.2rem, 5.5vw, 1.7rem) !important; line-height: 1.2; overflow-wrap: anywhere; margin: 0; }
 }
+
+/* Choix de l'équipe côté téléphone : boutons larges et lisibles */
+.team-select-hidden { position: absolute !important; width: 1px !important; height: 1px !important; opacity: 0 !important; pointer-events: none !important; overflow: hidden !important; }
+.team-pick { display: flex; flex-direction: column; gap: 12px; width: 100%; }
+.team-pick-btn { width: 100%; min-height: 64px; padding: 14px 18px; border-radius: 22px; border: 2px solid rgba(0, 242, 254, .35);
+  background: rgba(255, 255, 255, .06); color: #fff; font-family: 'Outfit', sans-serif; font-size: clamp(1.15rem, 5.2vw, 1.5rem);
+  font-weight: 800; line-height: 1.2; text-align: center; white-space: normal; overflow-wrap: anywhere; cursor: pointer; }
+.team-pick-btn.selected { background: var(--secondary); border-color: var(--secondary); color: var(--bg-dark, #0b0b14); box-shadow: 0 0 22px rgba(0, 242, 254, .45); }
+.team-pick-msg { margin: 0; padding: 16px 12px; text-align: center; font-size: clamp(1rem, 4.4vw, 1.2rem); line-height: 1.35; opacity: .85; }

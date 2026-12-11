@@ -942,3 +942,39 @@ function showPlayerChoices(choices) {
         }
     });
 }
+
+// --- Choix de l'équipe : grands boutons lisibles (la liste déroulante reste la source de vérité) ---
+(function () {
+    const select = document.getElementById('select-team-join');
+    const pick = document.getElementById('team-pick');
+    if (!select || !pick) return;
+    const render = () => {
+        pick.innerHTML = '';
+        const options = Array.from(select.options);
+        const real = options.filter(o => o.value !== '');
+        if (!real.length) {
+            const msg = document.createElement('p');
+            msg.className = 'team-pick-msg';
+            msg.textContent = options[0] ? options[0].textContent : 'Entrez le code du salon';
+            pick.appendChild(msg);
+            return;
+        }
+        real.forEach(opt => {
+            const b = document.createElement('button');
+            b.type = 'button';
+            b.className = 'team-pick-btn' + (opt.value === select.value ? ' selected' : '');
+            b.setAttribute('role', 'radio');
+            b.setAttribute('aria-checked', opt.value === select.value ? 'true' : 'false');
+            b.textContent = opt.textContent;
+            b.addEventListener('click', () => {
+                select.value = opt.value;
+                select.dispatchEvent(new Event('change'));
+                render();
+            });
+            pick.appendChild(b);
+        });
+    };
+    new MutationObserver(render).observe(select, { childList: true, subtree: true, characterData: true });
+    select.addEventListener('change', render);
+    render();
+})();
