@@ -11,7 +11,7 @@ function ensureQuizAuth() {
 }
 function reportConnectionError(error) {
     console.error(error);
-    const message = /auth\/(configuration-not-found|operation-not-allowed)/.test(error?.code || '') ? 'Salons indisponibles : activez Authentication puis la connexion anonyme dans Firebase. Solo disponible.' : 'Connexion refusée ou interrompue. Vérifiez le réseau, l’authentification anonyme et les règles Firebase.';
+    const message = /auth\/(configuration-not-found|operation-not-allowed)/.test(error?.code || '') ? 'Salons indisponibles : activez Authentication puis la connexion anonyme dans Firebase. Solo disponible.' : 'Connexion refusée ou interrompue. Vérifiez le réseau, l’authentification anonyme et les règles Firebase.' + (error?.code || error?.message ? ` [${String(error.code || error.message).slice(0, 80)}]` : '');
     state.connectionError = message;
     document.getElementById('connection-check').textContent = message;
     const status = document.getElementById('player-status-msg');
