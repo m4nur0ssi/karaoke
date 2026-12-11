@@ -280,3 +280,17 @@ document.addEventListener('touchmove', function (e) {
         e.preventDefault();
     }
 }, { passive: false });
+
+// QR code de l'accueil : pointe vers l'adresse du site ouverte (sans paramètres), pour l'ouvrir d'un scan sur téléphone.
+(function renderHomeQr() {
+    const box = document.getElementById('home-qr');
+    if (!box || typeof qrcode !== 'function') return;
+    try {
+        const url = location.origin + location.pathname;
+        const qr = qrcode(0, 'M');
+        qr.addData(url);
+        qr.make();
+        box.innerHTML = qr.createSvgTag({ cellSize: 4, margin: 2, scalable: true });
+        box.title = url;
+    } catch (error) { box.remove(); }
+})();
