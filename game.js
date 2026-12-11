@@ -518,6 +518,7 @@ async function nextSong() {
 
         if (result && result.audio) {
             state.playedSongs.push(state.currentSong.title);
+            state.wrongChoices = new Set();
 
             // Gérer les 4 propositions proprement
             const getDisplayTarget = (s) => s.brand || (s.artist === "Générique" || s.artist === "Soundtrack" ? s.title : s.artist);
@@ -759,10 +760,7 @@ function applyWrongPenalty(teamIdx) {
         state.teams[teamIdx].score = Math.max(0, state.teams[teamIdx].score - 3);
         launchBonusParticles("-3 PTS 💣");
     } else {
-        if (Math.random() > 0.5) {
-            state.teams[teamIdx].score = Math.max(0, state.teams[teamIdx].score - 1);
-            launchBonusParticles("-1 PT ❌");
-        }
+        state.teams[teamIdx].score = state.teams[teamIdx].score - 1;
     }
     updateScores();
     return scoreBefore - state.teams[teamIdx].score;
@@ -819,7 +817,10 @@ function showHints() {
             btn.innerText = labels[idx];
             btn.classList.remove('hidden');
             // Re-bind click (en mode arbitre local, les propositions sont une aide : on répond en buzzant)
-            btn.onclick = isLocalRefereeMode() ? null : () => selectArtist(labels[idx]);
+            btn.onclick = isLocalRefereeMode() ? null : () => selectArtist(labels[idx], btn);
+            const alreadyWrong = !!(state.wrongChoices && state.wrongChoices.has(labels[idx]));
+            btn.disabled = alreadyWrong;
+            btn.classList.toggle('hint-wrong', alreadyWrong);
             btn.classList.toggle('hint-info', isLocalRefereeMode());
         } else {
             btn.classList.add('hidden');
@@ -846,14 +847,35 @@ function showHints() {
     }
 }
 
-function selectArtist(name) {
+function selectArtist(name, btn) {
+    if (state.answerPending || (state.wrongChoices && state.wrongChoices.has(name))) return;
     if (isCorrectAnswer(name, state.currentSong)) {
         lastBuzzedTeam = 0; // Forced for solo/arcade feedback rewards
         btnCorrect.click();
     } else {
+        if (!state.wrongChoices) state.wrongChoices = new Set();
+        state.wrongChoices.add(name);
+        if (btn) { btn.disabled = true; btn.classList.add('hint-wrong'); }
         lastBuzzedTeam = 0;
         btnWrong.click();
     }
+}
+
+// Solo Arcade : mauvaise proposition = message visible, -1 point, -5 s au chrono, la chanson continue.
+function handleArcadeWrong() {
+    state.answerPending = true;
+    const roundId = state.roundId;
+    hideHostReview();
+    const penalty = applyWrongPenalty(0);
+    state.soloErrors++;
+    clearInterval(state.interval);
+    state.timer = Math.max(0, state.timer - 5);
+    countdownEl.innerText = state.timer;
+    launchBonusParticles(`MAUVAISE RÉPONSE · -${penalty} PT · -5 S`);
+    lastBuzzedTeam = null;
+    if (state.timer <= 0) { state.answerPending = false; handleTimeout(); return; }
+    startTimer();
+    setTimeout(() => { if (state.roundId === roundId) state.answerPending = false; }, 400);
 }
 
 function victory(keepPlaying = false) {
@@ -985,6 +1007,7 @@ btnCorrect.addEventListener('click', () => {
 
 btnWrong.addEventListener('click', () => {
     if (lastBuzzedTeam === null || state.answerPending) return;
+    if (state.soloMode && state.gameMode === 'buttons' && state.isPlaying) { handleArcadeWrong(); return; }
     state.answerPending = true;
     const roundId = state.roundId;
     vocalHasResult = true;

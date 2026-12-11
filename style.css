@@ -3382,3 +3382,5 @@ input:checked+.slider-premium:before {
 
 /* Propositions affichées comme simple aide (mode arbitre sur cet écran) */
 .hint-btn.hint-info { cursor: default; pointer-events: none; }
+/* Proposition déjà tentée (mauvaise) */
+.hint-btn.hint-wrong { opacity: .35; text-decoration: line-through; cursor: not-allowed; }
