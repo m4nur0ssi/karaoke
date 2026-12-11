@@ -1,25 +1,38 @@
 /* Shared connection, preparation and host review helpers. */
 const serverNow = () => Date.now() + serverTimeOffset;
 let authPromise;
-// Recharge le module de connexion s'il n'a pas pu être chargé au démarrage.
-function loadAuthModule() {
+// Recharge un module Firebase (connexion ou base de données) s'il n'a pas pu s'activer au démarrage.
+function loadFirebaseModule(file, isReady) {
     return new Promise(resolve => {
-        if (typeof firebase !== 'undefined' && firebase.auth) return resolve('');
+        if (isReady()) return resolve('');
         const tag = document.createElement('script');
-        tag.src = 'vendor/lib-id.js?v=10.7.1&retry=' + Date.now();
-        tag.onload = () => resolve(firebase.auth ? '' : 'chargé mais inactif');
-        tag.onerror = () => resolve('fichier bloqué');
+        tag.src = 'vendor/' + file + '?v=10.7.1&retry=' + Date.now();
+        tag.onload = () => resolve(isReady() ? '' : file + ' chargé mais inactif');
+        tag.onerror = () => resolve(file + ' bloqué');
         document.head.appendChild(tag);
     });
 }
+let firebaseModulesPromise = null;
+function ensureFirebaseModules() {
+    if (!firebaseModulesPromise) firebaseModulesPromise = (async () => {
+        const problems = [];
+        const a = await loadFirebaseModule('lib-id.js', () => typeof firebase !== 'undefined' && typeof firebase.auth === 'function');
+        if (a) problems.push(a);
+        const d = await loadFirebaseModule('lib-db.js', () => typeof firebase !== 'undefined' && typeof firebase.database === 'function');
+        if (d) problems.push(d);
+        if (typeof startFirebaseMonitor === 'function') startFirebaseMonitor();
+        return problems;
+    })().finally(() => { firebaseModulesPromise = null; });
+    return firebaseModulesPromise;
+}
 async function ensureQuizAuth() {
     let fb = checkFirebase();
-    if (fb.ok && !firebase.auth) {
-        const retry = await loadAuthModule();
+    if (fb.ok && (typeof firebase.auth !== 'function' || typeof firebase.database !== 'function')) {
+        const problems = await ensureFirebaseModules();
         fb = checkFirebase();
-        if (!firebase.auth) {
-            const errs = (window.__scriptErrors || []).concat(window.__libFail ? ['bloqués : ' + window.__libFail.join(',')] : []);
-            throw new Error('Firebase indisponible (module de connexion : ' + (retry || 'absent') + (errs.length ? ' — ' + errs.join(' | ') : '') + '). Le mode solo reste accessible.');
+        if (typeof firebase.auth !== 'function' || typeof firebase.database !== 'function') {
+            const errs = problems.concat(window.__scriptErrors || [], window.__libFail ? ['bloqués : ' + window.__libFail.join(',')] : []);
+            throw new Error('Firebase indisponible (' + (errs.join(' | ') || 'modules absents') + '). Le mode solo reste accessible.');
         }
     }
     if (!fb.ok) throw new Error('Firebase indisponible (' + fb.msg + '). Le mode solo reste accessible.');

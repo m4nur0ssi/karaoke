@@ -150,7 +150,7 @@ let lastBuzzedTeam = null;
 let serverTimeOffset = 0;
 let firebaseMonitorStarted = false;
 function startFirebaseMonitor() {
-    if (firebaseMonitorStarted || typeof firebase === 'undefined' || !firebase.apps.length) return;
+    if (firebaseMonitorStarted || typeof firebase === 'undefined' || !firebase.apps.length || typeof firebase.database !== 'function') return;
     firebaseMonitorStarted = true;
     firebase.database().ref('.info/serverTimeOffset').on('value', (snap) => {
         serverTimeOffset = snap.val() || 0;
