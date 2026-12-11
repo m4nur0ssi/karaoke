@@ -26,7 +26,7 @@
         }
     </style>
     <title>Musical Quiz 2026</title>
-    <link rel="stylesheet" href="style.css?v=2026_v55.0">
+    <link rel="stylesheet" href="style.css?v=2026_v56.0">
     <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;600;800&display=swap" rel="stylesheet">
 </head>
 
@@ -43,80 +43,67 @@
     </nav>
 
     <main id="app-container">
+    <aside class="preflight glass" aria-label="Vérifications avant partie">
+        <span id="connection-check" role="status">Connexion : en attente</span>
+        <span id="mic-check" role="status">Micro : à tester</span>
+        <button id="btn-check-mic" type="button">Tester le micro</button>
+        <button id="btn-check-sound" type="button">Tester le son</button>
+        <span id="sound-check" role="status">Son : à tester</span>
+    </aside>
         <!-- Unified Screen Menu (STITCH 2026) -->
         <section id="screen-role" class="screen active">
-            <div style="width: 100%; max-width: 900px;">
+            <div class="home-wrap" style="width: 100%; max-width: 900px;">
                 <h1 class="glow-text mini" style="margin-bottom: 5px; font-size: 3.5rem; text-align: center;">Musical
                     Quiz</h1>
-                <p class="welcome-msg" style="margin-bottom: 25px; text-align: center;">Choisissez votre mode de jeu :
-                </p>
+                <p class="welcome-msg" style="margin-bottom: 25px; text-align: center;">Comment voulez-vous jouer ?</p>
 
-                <div style="display: flex; gap: 20px; flex-wrap: wrap; justify-content: center; width: 100%;">
+                <div class="home-tiles">
 
-                    <!-- HOTE (MULTI) -->
-                    <div class="glass"
-                        style="flex: 1; min-width: 260px; padding: 25px; border-radius: 30px; display: flex; flex-direction: column; gap: 15px; position: relative; overflow: hidden;">
-                        <div style="position: absolute; top: -10px; right: -10px; font-size: 5rem; opacity: 0.1;">📺
+                    <!-- SOLO -->
+                    <div class="glass home-tile">
+                        <div class="home-tile-icon">🎧</div>
+                        <h3 style="color: var(--accent);">JOUER SEUL</h3>
+                        <p>Une seule personne, sur cet appareil. Idéal pour s'entraîner.</p>
+                        <div class="solo-mode-selector home-mode-row">
+                            <button class="solo-mode-btn active" data-solo-mode="oral">🎤 VOIX</button>
+                            <button class="solo-mode-btn" data-solo-mode="buttons">🕹️ ARCADE</button>
                         </div>
-                        <h3
-                            style="color: var(--secondary); font-size: 1.4rem; white-space: nowrap; margin: 0; position: relative;">
-                            HÉBERGER LE JEU</h3>
-                        <p style="font-size: 0.9rem; margin: 0; min-height: 40px; position: relative;">Sur TV/PC. Vos
-                            amis rejoignent avec leur téléphone comme buzzer.</p>
-                        <div class="mode-btns" style="display: flex; gap: 10px; position: relative;">
-                            <button class="mode-btn active" data-mode="oral"
-                                style="flex:1; padding: 10px; font-size: 0.8rem; border-radius: 15px;">🎤 VOIX</button>
-                            <button class="mode-btn" data-mode="buttons"
-                                style="flex:1; padding: 10px; font-size: 0.8rem; border-radius: 15px;">🕹️
-                                ARCADE</button>
+                        <input type="text" id="input-solo-name" placeholder="Votre prénom..." maxlength="16" class="solo-name-input" />
+                        <button id="btn-solo-mode" class="main-btn home-cta" style="background: linear-gradient(45deg, var(--accent), var(--secondary));">JOUER EN SOLO</button>
+                    </div>
+
+                    <!-- PLUSIEURS, MÊME ÉCRAN -->
+                    <div class="glass home-tile">
+                        <div class="home-tile-icon">💻</div>
+                        <h3 style="color: var(--secondary);">À PLUSIEURS<br>SUR CET ÉCRAN</h3>
+                        <p>Tout le monde joue ici, autour de l'ordinateur ou de la télé. Pas besoin de téléphone : chaque équipe buzze à l'écran.</p>
+                        <div class="local-mode-row home-mode-row">
+                            <button class="local-mode-btn active" data-local-mode="host">👋 J'ARBITRE</button>
+                            <button class="local-mode-btn" data-local-mode="buttons">🕹️ ARCADE</button>
                         </div>
-                        <button id="btn-role-host" class="main-btn primary"
-                            style="width: 100%; padding: 15px; font-size: 1.1rem; border-radius: 20px; border: none; font-weight: 800; cursor: pointer;">CRÉER
-                            UN SALON</button>
-                        <button id="btn-create-teams" class="main-btn secondary"
-                            style="width: 100%; padding: 15px; font-size: 1.1rem; border-radius: 20px; border: 2px solid var(--secondary); background: transparent; color: white; font-weight: 800; cursor: pointer; margin-top: -5px;">CRÉER
-                            LES ÉQUIPES</button>
+                        <button id="btn-create-teams" class="main-btn home-cta" style="border: 2px solid var(--secondary); background: transparent;">CRÉER LES ÉQUIPES</button>
+                    </div>
+
+                    <!-- PLUSIEURS, À DISTANCE : HÔTE -->
+                    <div class="glass home-tile">
+                        <div class="home-tile-icon">📺</div>
+                        <h3 style="color: var(--primary);">À PLUSIEURS<br>AVEC DES TÉLÉPHONES</h3>
+                        <p>Cet écran diffuse la musique. Chaque équipe buzze avec son téléphone grâce au code du salon.</p>
+                        <div class="mode-btns home-mode-row">
+                            <button class="mode-btn active" data-mode="oral">🎤 VOIX</button>
+                            <button class="mode-btn" data-mode="host">👋 J'ARBITRE</button>
+                            <button class="mode-btn" data-mode="buttons">🕹️ ARCADE</button>
+                        </div>
+                        <button id="btn-role-host" class="main-btn primary home-cta">CRÉER UN SALON</button>
                     </div>
 
                     <!-- REJOINDRE -->
-                    <div class="glass"
-                        style="flex: 1; min-width: 260px; padding: 25px; border-radius: 30px; display: flex; flex-direction: column; gap: 15px; position: relative; overflow: hidden;">
-                        <div style="position: absolute; top: -10px; right: -10px; font-size: 5rem; opacity: 0.1;">📱
-                        </div>
-                        <h3
-                            style="color: var(--primary); font-size: 1.4rem; white-space: nowrap; margin: 0; position: relative;">
-                            REJOINDRE</h3>
-                        <p style="font-size: 0.9rem; margin: 0; min-height: 40px; position: relative;">Utilisez ce
-                            téléphone comme un buzzer interactif.</p>
+                    <div class="glass home-tile">
+                        <div class="home-tile-icon">📱</div>
+                        <h3 style="color: var(--primary);">REJOINDRE<br>UNE PARTIE</h3>
+                        <p>Sur votre téléphone : entrez le code affiché sur l'écran de l'hôte, choisissez votre équipe, et ce téléphone devient votre buzzer.</p>
                         <div style="flex-grow: 1;"></div>
-                        <button id="btn-role-player" class="main-btn"
-                            style="width: 100%; padding: 15px; font-size: 1.1rem; border-radius: 20px; border: 2px solid var(--primary); background: transparent; color: white; font-weight: 800; cursor: pointer; position: relative;">SE
-                            CONNECTER</button>
-                    </div>
-
-                    <!-- SOLO -->
-                    <div class="glass"
-                        style="flex: 1; min-width: 260px; padding: 25px; border-radius: 30px; display: flex; flex-direction: column; gap: 15px; position: relative; overflow: hidden;">
-                        <div style="position: absolute; top: -10px; right: -10px; font-size: 5rem; opacity: 0.1;">🎧
-                        </div>
-                        <h3
-                            style="color: var(--accent); font-size: 1.4rem; white-space: nowrap; margin: 0; position: relative;">
-                            JOUER SEUL</h3>
-                        <p style="font-size: 0.9rem; margin: 0; position: relative;">Entraînez-vous en mode solo sans
-                            autres joueurs.</p>
-                        <div class="solo-mode-selector" style="display: flex; gap: 10px; position: relative;">
-                            <button class="solo-mode-btn active" data-solo-mode="oral"
-                                style="flex:1; padding: 10px; font-size: 0.8rem; border-radius: 15px;">🎤 VOIX</button>
-                            <button class="solo-mode-btn" data-solo-mode="buttons"
-                                style="flex:1; padding: 10px; font-size: 0.8rem; border-radius: 15px;">🕹️
-                                ARCADE</button>
-                        </div>
-                        <input type="text" id="input-solo-name" placeholder="Votre prénom..." maxlength="16"
-                            class="solo-name-input"
-                            style="height: 45px; border-radius: 15px; font-size: 1rem; width: 100%; box-sizing: border-box; position: relative;" />
-                        <button id="btn-solo-mode" class="main-btn"
-                            style="width: 100%; padding: 15px; font-size: 1.1rem; border-radius: 20px; background: linear-gradient(45deg, var(--accent), var(--secondary)); border: none; color: white; font-weight: 800; cursor: pointer; position: relative;">JOUER
-                            EN SOLO</button>
+                        <button id="btn-role-player" class="main-btn home-cta" style="border: 2px solid var(--primary); background: transparent;">SE CONNECTER</button>
                     </div>
 
                 </div>
@@ -126,11 +113,13 @@
         <!-- Screen Themes -->
         <section id="screen-themes" class="screen">
             <h2 class="section-title">Choisissez un Thème</h2>
+            <label class="preparation-option"><input id="check-prepare-audio" type="checkbox" checked> Vérifier les extraits avant la partie (15 titres maximum)</label>
+            <p id="preparation-status" role="status"></p>
             <div class="themes-grid">
                 <div class="theme-card" data-theme="8090">
                     <div class="poster-container">
                         <div class="poster-placeholder theme-8090"></div>
-                        <div class="poster-overlay"><span>Années 80/90 FR</span></div>
+                        <div class="poster-overlay"><span>Variété française</span></div>
                     </div>
                 </div>
 
@@ -165,23 +154,23 @@
                         <div class="poster-overlay"><span>Rap/R&B US</span></div>
                     </div>
                 </div>
-                <div class="theme-card" data-theme="movies">
-                    <div class="poster-container">
-                        <div class="poster-placeholder movies"></div>
-                        <div class="poster-overlay"><span>Films</span></div>
-                    </div>
-                </div>
                 <div class="theme-card" data-theme="clubdorothee">
                     <div class="poster-container">
                         <div class="poster-placeholder club-dorothee"></div>
                         <div class="poster-overlay"><span>Club Dorothée</span></div>
                     </div>
                 </div>
-                <div class="theme-card" data-theme="series">
+                <div class="theme-card" data-theme="toushits">
                     <div class="poster-container">
-                        <div class="poster-placeholder series"></div>
-                        <div class="poster-overlay"><span>Séries TV</span></div>
+                        <div class="poster-placeholder toushits"></div>
+                        <div class="poster-overlay"><span>Tous les Hits</span></div>
                     </div>
+                </div>
+                <div class="theme-card" data-theme="series">
+                    <div class="poster-container"><div class="poster-placeholder series"></div><div class="poster-overlay"><span>Séries</span></div></div>
+                </div>
+                <div class="theme-card" data-theme="movies">
+                    <div class="poster-container"><div class="poster-placeholder movies"></div><div class="poster-overlay"><span>Films</span></div></div>
                 </div>
                 <div class="theme-card" data-theme="random">
                     <div class="poster-container">
@@ -261,6 +250,12 @@
                     </div>
                 </div>
 
+                <div id="host-review" class="glass hidden" role="status">
+                    <p id="host-review-message"></p>
+                    <button id="btn-review-correct" class="val-btn correct">Bonne réponse</button>
+                    <button id="btn-review-wrong" class="val-btn wrong">Mauvaise réponse</button>
+                    <button id="btn-review-retry" class="val-btn">Réessayer le micro</button>
+                </div>
                 <div id="solo-buzz-container" class="solo-buzz-container hidden">
                     <button id="btn-solo-buzz" class="huge-buzz-btn">BUZZ</button>
                 </div>
@@ -303,7 +298,7 @@
                 <div class="join-form">
                     <div class="field-group">
                         <label class="field-label">CODE</label>
-                        <input type="text" id="input-room-code" placeholder="Entrez le code" maxlength="4"
+                        <input type="text" id="input-room-code" placeholder="Code à 6 caractères" maxlength="6"
                             class="room-input lobby-input">
                     </div>
 
@@ -340,6 +335,8 @@
             </div> <!-- End player-lobby -->
 
             <div id="player-game" class="player-game hidden">
+                <div id="player-countdown" role="timer"></div>
+                <button id="btn-player-mic" class="main-btn hidden">🎤 Répondre / réessayer</button>
                 <div id="player-room-badge" class="player-room-badge">ROOM: ----</div>
 
                 <!-- NEW: Remote Modifier Display -->
@@ -440,6 +437,7 @@
 
     <!-- Firebase SDK (Compat) -->
     <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-auth-compat.js"></script>
     <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-database-compat.js"></script>
 
     <div id="debug-log"
@@ -449,13 +447,15 @@
 
     <div id="version-tag"
         style="position: fixed; bottom: 5px; right: 5px; font-size: 8px; opacity: 0.3; color: white; pointer-events: none;">
-        v55.0</div>
+        v56.0</div>
 
-    <script src="firebase-config.js?v=2026_v55.0"></script>
-    <script src="songs-data.js?v=2026_v55.0"></script>
-    <script src="script.js?v=2026_v55.0"></script>
-    <script src="lobby.js?v=2026_v55.0"></script>
-    <script src="game.js?v=2026_v55.0"></script>
+    <script src="firebase-config.js?v=2026_v56.0"></script>
+    <script src="songs-data.js?v=2026_v56.0"></script>
+    <script src="quiz-utils.js"></script>
+    <script src="script.js?v=2026_v56.0"></script>
+    <script src="reliability.js"></script>
+    <script src="lobby.js?v=2026_v56.0"></script>
+    <script src="game.js?v=2026_v56.0"></script>
 </body>
 
 </html>

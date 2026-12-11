@@ -6,9 +6,9 @@
  * 2. Créez un projet nommé "Karaoke-2026"
  * 3. Ajoutez une application Web
  * 4. Activez "Realtime Database" dans le menu de gauche
- * 5. Dans les règles de la Realtime Database, mettez : 
- *    { "rules": { ".read": true, ".write": true } }
- * 6. Copiez vos IDs ci-dessous :
+ * 5. Activez Authentication > Connexion anonyme.
+ * 6. Publiez database.rules.json dans Realtime Database > Règles.
+ * Les anciens salons doivent être recréés. Voir README.md.
  */
 
 const firebaseConfig = {

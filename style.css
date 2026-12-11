@@ -332,6 +332,13 @@ body::before {
     background-image: url('theme_random.png');
 }
 
+.poster-placeholder.toushits {
+    background-image: url('theme_random.png');
+    background-size: cover;
+    background-position: center;
+}
+
+
 @keyframes gradientFlow {
     0% {
         background-position: 0% 50%;
@@ -3339,3 +3346,36 @@ input:checked+.slider-premium:before {
     min-height: 0;
     max-height: 100%;
 }
+/* Préparation et arbitrage sans dévoiler la réponse. */
+.preflight { display:flex; flex-wrap:wrap; gap:10px; align-items:center; justify-content:center; padding:10px 16px; margin:10px auto; max-width:1050px; font-size:.85rem; }
+.preflight button { padding:8px 12px; border:1px solid #888; border-radius:12px; background:#211b38; color:white; cursor:pointer; }
+.preparation-option { display:block; text-align:center; margin:10px 0; }
+#host-review { padding:18px; margin:15px 0; text-align:center; }
+#host-review-message { margin-bottom:14px; }
+#host-review button { margin:5px; }
+.mode-btns { flex-wrap:wrap; }
+#player-countdown { min-height:1.5em; text-align:center; font-size:1.4rem; }
+.poster-placeholder.toushits { background-image:url('theme_random.png'); }
+.preflight { flex:0 0 auto; width:calc(100% - 24px); }
+#screen-game, #screen-player { overflow-y:auto; justify-content:flex-start; -webkit-overflow-scrolling:touch; }
+.game-ui { flex-shrink:0; }
+#screen-role { padding-top:2vh; }
+.mode-btns .mode-btn { flex:1 1 100% !important; min-height:42px; padding:10px !important; border-radius:15px; }
+
+/* Accueil : 4 tuiles (Seul / Plusieurs sur cet écran / Plusieurs avec téléphones / Rejoindre) en plein écran. */
+#screen-role { padding: 2vh 3vw 4vh !important; }
+#screen-role .home-wrap { max-width: none !important; flex: 1; display: flex; flex-direction: column; min-height: 0; }
+#screen-role .home-tiles { flex: 1; display: grid; grid-template-columns: repeat(4, 1fr); gap: clamp(14px, 2vw, 32px); width: 100%; align-items: stretch; }
+#screen-role .home-tile { position: relative; overflow: hidden; border-radius: 30px; display: flex; flex-direction: column; justify-content: space-between;
+  gap: clamp(14px, 2vh, 26px); padding: clamp(22px, 2.5vw, 44px); min-height: 55vh; }
+#screen-role .home-tile-icon { position: absolute; top: -10px; right: -10px; font-size: clamp(6rem, 9vw, 10rem); opacity: .1; pointer-events: none; }
+#screen-role .home-tile h3 { margin: 0; position: relative; font-size: clamp(1.4rem, 2vw, 2.3rem); line-height: 1.15; }
+#screen-role .home-tile p { margin: 0; position: relative; font-size: clamp(.95rem, 1.15vw, 1.25rem); line-height: 1.4; flex-grow: 1; }
+#screen-role .home-mode-row { display: flex; flex-wrap: wrap; gap: 8px; position: relative; }
+#screen-role .home-mode-row button { flex: 1 1 0; min-height: 48px; padding: 10px 6px; border-radius: 15px; font-size: clamp(.8rem, .95vw, 1.05rem); }
+#screen-role .local-mode-btn { border: 1px solid rgba(255,255,255,.25); background: rgba(255,255,255,.06); color: white; font-weight: 700; cursor: pointer; }
+#screen-role .local-mode-btn.active { background: var(--secondary); border-color: var(--secondary); }
+#screen-role .solo-name-input { height: 52px; border-radius: 15px; font-size: 1.05rem; width: 100%; box-sizing: border-box; position: relative; }
+#screen-role .home-cta { width: 100%; min-height: 60px; padding: 16px; border-radius: 20px; font-size: clamp(1rem, 1.25vw, 1.35rem); font-weight: 800; color: white; cursor: pointer; position: relative; }
+@media (max-width: 1250px) { #screen-role .home-tiles { grid-template-columns: repeat(2, 1fr); } #screen-role .home-tile { min-height: 38vh; } }
+@media (max-width: 700px) { #screen-role .home-tiles { grid-template-columns: 1fr; } #screen-role .home-tile { min-height: 0; } }

@@ -1,9 +1,9 @@
 {
-    "version": 2,
-    "name": "quizzbuzz",
-    "cleanUrls": true,
-    "framework": null,
-    "buildCommand": null,
-    "installCommand": null,
-    "outputDirectory": "."
+  "version": 2,
+  "name": "quizzbuzz",
+  "cleanUrls": true,
+  "framework": null,
+  "buildCommand": "npm run build",
+  "installCommand": null,
+  "outputDirectory": "dist"
 }

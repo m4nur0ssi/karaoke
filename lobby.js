@@ -58,7 +58,7 @@ window.populateTeams = (teams) => {
     const statusEl = document.getElementById('firebase-status');
     if (statusEl) {
         if (!state.dbConnected) {
-            statusEl.innerText = "DB SECOURS (REST) 🔌";
+            statusEl.innerText = "DB DÉCONNECTÉE — RECONNEXION…";
             statusEl.style.color = "#ff9900";
         } else {
             statusEl.innerText = "DB CONNECTÉE ✅";
@@ -204,200 +204,69 @@ modeButtons.forEach(btn => {
 });
 
 let lastFetchedCode = "";
-function fetchTeams(code) {
-    const rawCode = code || "";
-    let cleaned = "";
-    const allowed = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
-    for (let i = 0; i < rawCode.length; i++) {
-        const char = rawCode[i].toUpperCase();
-        if (allowed.indexOf(char) !== -1) cleaned += char;
-    }
-
-    const finalCode = (cleaned.length > 4) ? cleaned.substring(0, 4) : cleaned;
-
-    if (finalCode.length !== 4) {
-        lastFetchedCode = "";
-        const msg = finalCode.length === 0 ? "Entrez le code..." : `[${finalCode}] (${finalCode.length}/4)...`;
-        selectTeamJoin.innerHTML = `<option value="">${msg}</option>`;
-        btnJoinRoom.disabled = true;
+async function fetchTeams(code) {
+    code = (code || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6);
+    btnJoinRoom.disabled = true;
+    if (window.teamListener) { window.teamListener.off(); window.teamListener = null; }
+    if (code.length !== 6) {
+        lastFetchedCode = '';
+        selectTeamJoin.innerHTML = '<option value="">Entrez les 6 caractères du salon</option>';
         return;
     }
-
-    const searchMsg = `RECHERCHE DU SALON [${finalCode}]...`;
-    if (finalCode !== lastFetchedCode) {
-        selectTeamJoin.innerHTML = `<option value="">${searchMsg}</option>`;
-        btnJoinRoom.disabled = true;
-    }
-
-    code = finalCode;
-    if (code === lastFetchedCode) return;
     lastFetchedCode = code;
-
-    const dbUrl = (typeof firebaseConfig !== 'undefined') ? firebaseConfig.databaseURL : "https://quizzgame2026-default-rtdb.firebaseio.com";
-
-    const tryREST = () => {
+    try {
+        await ensureQuizAuth();
         if (lastFetchedCode !== code) return;
-        fetch(`${dbUrl}/rooms/${code}.json`)
-            .then(r => r.json())
-            .then(data => {
-                if (data && data.teams) {
-                    window.populateTeams(data.teams);
-                }
-            })
-            .catch(e => { });
-    };
-
-    setTimeout(tryREST, 300);
-
-    if (window.teamListener) window.teamListener.off();
-    window.teamListener = firebase.database().ref('rooms/' + code);
-    window.teamListener.on('value', (snapshot) => {
-        const data = snapshot.val();
-        if (data && data.teams) {
-            window.populateTeams(data.teams);
-        } else if (data) {
-            if (selectTeamJoin.innerHTML.includes('RECHERCHE')) {
-                selectTeamJoin.innerHTML = '<option value="">Attente configuration hôte...</option>';
+        window.teamListener = firebase.database().ref('rooms/' + code);
+        window.teamListener.on('value', snapshot => {
+            if (lastFetchedCode !== code) return;
+            const room = snapshot.val();
+            if (room && room.expiresAt > serverNow()) {
+                state.gameMode = room.mode;
+                window.populateTeams(room.teams);
+            } else {
+                selectTeamJoin.innerHTML = '<option value="">Salon introuvable ou expiré</option>';
+                btnJoinRoom.disabled = true;
             }
-        }
-    });
+        }, reportConnectionError);
+    } catch (error) { reportConnectionError(error); }
 }
-
-setInterval(() => {
-    if (state.role === 'player' && inputRoomCode && inputRoomCode.value) {
-        fetchTeams(inputRoomCode.value);
-    }
-}, 300);
-
+inputRoomCode.maxLength = 6;
+inputRoomCode.placeholder = 'CODE À 6 CARACTÈRES';
 inputRoomCode.addEventListener('input', () => fetchTeams(inputRoomCode.value));
-inputRoomCode.addEventListener('keydown', () => fetchTeams(inputRoomCode.value));
-inputRoomCode.addEventListener('keyup', () => fetchTeams(inputRoomCode.value));
-inputRoomCode.addEventListener('blur', () => fetchTeams(inputRoomCode.value));
 
-const handleJoinRoom = () => {
+const handleJoinRoom = async () => {
+    if (btnJoinRoom.disabled) return;
     const code = inputRoomCode.value.trim().toUpperCase();
-    if (code.length !== 4) return alert("Code invalide");
-
-    state.roomId = code; localStorage.setItem("lastRoomId", code);
-
-    if (window.firebase && firebase.apps && firebase.apps.length) {
-        state.roomRef = firebase.database().ref('rooms/' + state.roomId);
-    }
-
-    if (selectTeamJoin.value === "") return alert("Veuillez choisir une équipe");
-    state.myTeamIdx = parseInt(selectTeamJoin.value);
-
-    // Store remote preference
-    const checkRemote = document.getElementById('check-remote-audio');
-    state.isRemote = checkRemote ? checkRemote.checked : false;
-    localStorage.setItem("isRemote", state.isRemote);
-
-    btnJoinRoom.innerText = "CONNEXION EN COURS...";
+    if (!/^[A-Z0-9]{6}$/.test(code) || selectTeamJoin.value === '') return;
     btnJoinRoom.disabled = true;
-
-    // --- NOUVEAU : Pré-autorisation du son IMMÉDIATE (Mode Distance) ---
-    // On utilise DEUX players : un dédié au silence (Keep-Alive) et un pour les chansons
-    // --- NOUVEAU : Pré-autorisation du son IMMÉDIATE (Mode Distance) ---
-    // On utilise DEUX players : un dédié au silence (Keep-Alive) et un pour les chansons
-
-    // Config du Keep-Alive (NE CHANGE JAMAIS de source pour garder la session active)
-    window.keepAliveAudio.src = SILENCE_SRC;
-    window.keepAliveAudio.loop = true;
-    window.keepAliveAudio.volume = 0.1;
-    window.keepAliveAudio.play().catch(() => { });
-
-    // --- GLOBAL TAP AUTHORIZATION ---
-    if (!window._globalTouchAuthorized) {
-        window._globalTouchAuthorized = true;
-        const primeAudio = () => {
-            if (window.playerAudio) window.playerAudio.play().then(() => window.playerAudio.pause()).catch(() => { });
-            if (window.keepAliveAudio) window.keepAliveAudio.play().catch(() => { });
-            document.removeEventListener('touchstart', primeAudio);
-            document.removeEventListener('click', primeAudio);
-        };
-        document.addEventListener('touchstart', primeAudio);
-        document.addEventListener('click', primeAudio);
-    }
-
-    // Config du Player Principal
+    btnJoinRoom.innerText = 'CONNEXION...';
+    // Prime the audio element synchronously from this user gesture.
     window.playerAudio.src = SILENCE_SRC;
-    window.playerAudio.loop = false;
-    window.playerAudio.volume = 0.8;
-
-    // Anti-reset playbackRate (Mystery Mode)
-    window.playerAudio.addEventListener('play', () => {
-        if (window.lastSyncRate) window.playerAudio.playbackRate = window.lastSyncRate;
-    });
-    window.playerAudio.addEventListener('playing', () => {
-        if (window.lastSyncRate) window.playerAudio.playbackRate = window.lastSyncRate;
-    });
-
-    window.playerAudio.play().then(() => {
-        logDebug("🔊 Audio principal prêt (Sync autorisée).");
-    }).catch(e => {
-        logDebug("⚠️ Audio principal restreint (On débloquera au prochain buzz/clic).");
-    });
-
-    const proceedToLobby = () => {
+    window.playerAudio.play().then(() => window.playerAudio.pause()).catch(() => {});
+    try {
+        const user = await ensureQuizAuth();
+        const ref = firebase.database().ref('rooms/' + code);
+        const room = (await ref.once('value')).val();
+        const teamIdx = Number(selectTeamJoin.value);
+        if (!room || room.expiresAt <= serverNow() || !room.teams?.[teamIdx]) throw new Error('Salon expiré');
+        await ref.child('members/' + user.uid).set({ teamIdx });
+        if (state.roomRef) state.roomRef.off();
+        state.roomRef = ref;
+        state.roomId = code;
+        state.myTeamIdx = teamIdx;
+        state.isRemote = document.getElementById('check-remote-audio').checked;
         playerLobby.classList.add('hidden');
         playerGame.classList.remove('hidden');
-
-        // Pre-authorize Microphone for the player
-        if (navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
-            navigator.mediaDevices.getUserMedia({ audio: true })
-                .then(stream => {
-                    stream.getTracks().forEach(t => t.stop());
-                    logDebug("✅ Player Mic ready");
-                })
-                .catch(e => {
-                    logDebug("❌ Player Mic pre-auth failed");
-                });
-        }
-
-        const badge = document.getElementById('player-room-badge');
-        if (badge) badge.innerText = "ROOM: " + code;
-        const myName = (state.teams[state.myTeamIdx] && state.teams[state.myTeamIdx].name) ? state.teams[state.myTeamIdx].name : `Équipe ${state.myTeamIdx + 1}`;
-        waitingMsg.innerText = myName.toUpperCase() + " PRÊT !";
-
-        if (state.roomRef) {
-            state.roomRef.on('value', (snap) => {
-                const data = snap.val();
-                if (data) updatePlayerInterface(data);
-            });
-        }
-
-        setInterval(() => {
-            if (!state.dbConnected) {
-                const dbUrl = (typeof firebaseConfig !== 'undefined') ? firebaseConfig.databaseURL : "https://quizzgame2026-default-rtdb.firebaseio.com";
-                fetch(`${dbUrl}/rooms/${code}.json`).then(r => r.json()).then(d => {
-                    if (d) updatePlayerInterface(d);
-                });
-            }
-        }, 1200);
-
-        playTone(880, 'sine', 0.2);
-    };
-
-    if (!state.dbConnected || checkFirebase().ok === false) {
-        proceedToLobby();
-        return;
-    }
-
-    if (state.roomRef) {
-        state.roomRef.once('value').then(snapshot => {
-            if (!snapshot.val()) {
-                alert("Erreur: Le salon n'est pas encore prêt.");
-                btnJoinRoom.innerText = "REJOINDRE LE JEU";
-                btnJoinRoom.disabled = false;
-                return;
-            }
-            proceedToLobby();
-        }).catch(err => {
-            proceedToLobby();
-        });
-    } else {
-        proceedToLobby();
-    }
+        document.getElementById('player-room-badge').innerText = 'ROOM: ' + code;
+        if (window.teamListener) window.teamListener.off();
+        ref.on('value', snap => {
+            const data = snap.val();
+            if (data && data.expiresAt > serverNow()) updatePlayerInterface(data);
+            else { goHome(); document.getElementById('connection-check').textContent = 'Salon fermé ou expiré.'; }
+        }, error => { goHome(); reportConnectionError(error); });
+    } catch (error) { reportConnectionError(error); }
+    finally { btnJoinRoom.disabled = false; btnJoinRoom.innerText = 'REJOINDRE LE JEU'; }
 };
 
 btnJoinRoom.addEventListener('click', handleJoinRoom);
@@ -407,48 +276,9 @@ btnJoinRoom.addEventListener('touchstart', (e) => {
 }, { passive: false });
 
 // --- BRUTE FORCE AUDIO UNLOCK ---
-const runAudioTest = (e) => {
-    if (e) {
-        e.preventDefault();
-        e.stopPropagation();
-    }
-
-    const btn = document.getElementById('btn-test-audio');
-    if (btn) btn.innerText = "DÉBLOQUAGE...";
-
-    // Ensure we are using the global singletons
-    const audio = window.playerAudio || (window.playerAudio = new Audio());
-    const keep = window.keepAliveAudio || (window.keepAliveAudio = new Audio());
-
-    // 1. First trigger: Try to play silence synchronously
-    audio.src = SILENCE_SRC;
-    keep.src = SILENCE_SRC;
-
-    const p1 = audio.play();
-    keep.play().catch(() => { });
-
-    if (p1 !== undefined) {
-        p1.then(() => {
-            // SUCCESS: Audio driver is now open.
-            // 2. Play the actual sound
-            audio.src = "https://www.soundjay.com/button/button-1.mp3";
-            return audio.play();
-        }).then(() => {
-            if (btn) {
-                btn.innerText = "✅ SON OK";
-                btn.style.background = "rgba(0, 255, 136, 0.2)";
-                btn.style.borderColor = "#00ff88";
-            }
-        }).catch(err => {
-            console.warn("Test audio failed:", err);
-            // It could be that play() was successful but the MP3 URL failed.
-            // If the first play() (silence) worked, we are still UNLOCKED.
-            if (btn) btn.innerText = "✅ AUDIO DÉBLOQUÉ";
-        });
-    } else {
-        // Fallback for very old browsers
-        if (btn) btn.innerText = "❌ RÉ-ESSAYEZ";
-    }
+const runAudioTest = (event) => {
+    event?.preventDefault();
+    window.testQuizSound();
 };
 
 const btnTestAudio = document.getElementById('btn-test-audio');
@@ -457,10 +287,33 @@ if (btnTestAudio) {
     btnTestAudio.addEventListener('touchstart', runAudioTest, { passive: false });
 }
 
+// --- À PLUSIEURS SUR CET ÉCRAN : pas de salon, pas de téléphone ---
+const localModeBtns = document.querySelectorAll('.local-mode-btn');
+let localMode = 'host';
+localModeBtns.forEach(btn => btn.addEventListener('click', () => {
+    localModeBtns.forEach(b => b.classList.toggle('active', b === btn));
+    localMode = btn.getAttribute('data-local-mode');
+}));
+function prepareLocalGame() {
+    // Quitte un éventuel salon en ligne ouvert depuis cet écran.
+    if (state.roomRef && state.role === 'host') {
+        state.roomRef.off();
+        state.roomRef.remove().catch(() => {});
+    }
+    state.roomRef = null;
+    state.roomId = null;
+    state.soloMode = false;
+    state.role = 'host';
+    state.gameMode = localMode;
+    const roomCodeDisplay = document.getElementById('room-code-display');
+    if (roomCodeDisplay) roomCodeDisplay.classList.add('hidden');
+}
+
 // Team Setup
 const btnCreateTeamsEl = document.getElementById('btn-create-teams');
 if (btnCreateTeamsEl) {
     btnCreateTeamsEl.addEventListener('click', () => {
+        prepareLocalGame();
         const modalTeams = document.getElementById('modal-teams');
         if (modalTeams) modalTeams.classList.add('active');
         syncHostTeams();
@@ -468,6 +321,7 @@ if (btnCreateTeamsEl) {
 
     btnCreateTeamsEl.addEventListener('touchstart', (e) => {
         e.preventDefault();
+        prepareLocalGame();
         const modalTeams = document.getElementById('modal-teams');
         if (modalTeams) modalTeams.classList.add('active');
         syncHostTeams();
@@ -485,13 +339,7 @@ function syncHostTeams() {
 
     if (state.roomRef) state.roomRef.update({ teams: teamNames });
 
-    const dbUrl = (typeof firebaseConfig !== 'undefined') ? firebaseConfig.databaseURL : "https://quizzgame2026-default-rtdb.firebaseio.com";
-    const restUrl = `${dbUrl}/rooms/${state.roomId}/teams.json`;
-    fetch(restUrl, {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(teamNames)
-    }).catch(e => { });
+
 }
 
 // Team Count Selector
@@ -599,6 +447,14 @@ function updateScores() {
 
 window.updatePlayerInterface = (roomData) => {
     if (!roomData) return;
+    state.roundId = roomData.roundId;
+    state.remoteStatus = roomData.status;
+    state.remoteClock = roomData.clock;
+    state.roomExpiresAt = roomData.expiresAt;
+    const canSpeak = ['buzzed', 'feedback'].includes(roomData.status) && roomData.buzzerTeam === state.myTeamIdx && roomData.mode === 'oral';
+    document.getElementById('btn-player-mic').classList.toggle('hidden', !canSpeak);
+    state.canSpeak = canSpeak;
+    if (!canSpeak) stopVoiceRecognition();
 
     if (roomData.mode) state.gameMode = roomData.mode;
 
@@ -711,7 +567,7 @@ window.updatePlayerInterface = (roomData) => {
 
         // Audio Sync
         if (state.isRemote && isPlaying && roomData.audioUrl) {
-            syncRemoteAudio(roomData.audioUrl, roomData.mysteryRate || 1.0, roomData.timestamp);
+            syncRemoteAudio(roomData.audioUrl, roomData.mysteryRate || 1.0, roomData.clock?.startedAt || roomData.timestamp, roomData.audioPosition || 0);
         } else {
             if (window.playerAudio && window.playerAudio.src && !window.playerAudio.src.includes("data:audio")) {
                 window.playerAudio.src = SILENCE_SRC;
@@ -737,7 +593,7 @@ window.updatePlayerInterface = (roomData) => {
         if (isMyTurn) {
             waitingMsg.innerText = roomData.status === 'feedback' ? (roomData.feedbackMsg || "VÉRIFICATION...") : "C'EST À VOUS !";
             waitingMsg.classList.add('status-active');
-            if (roomData.mode === 'oral' || !roomData.mode) startVoiceRecognition();
+            if (roomData.mode === 'host') waitingMsg.innerText = 'Répondez à voix haute : l’hôte valide.';
 
             // Respect showHintsToPlayer in oral mode (delay fallback)
             const showChoices = (roomData.mode === 'buttons' || roomData.showHintsToPlayer);
@@ -762,13 +618,13 @@ window.updatePlayerInterface = (roomData) => {
         const isWinner = (roomData.winnerTeam === state.myTeamIdx);
         const titleLine = isWinner ? "BRAVO ! 🎉" : (roomData.winnerTeam !== null ? "DOMMAGE ! ⏳" : "TEMPS ÉCOULÉ ! ⌛");
         const songLine = `${roomData.revealedArtist || "?"} - ${roomData.revealedTitle || "?"}`;
-        const coverImg = roomData.revealedCover ? `<img src="${roomData.revealedCover}" class="player-result-cover">` : "";
+        const coverImg = roomData.revealedCover ? `<img src="${QuizUtils.escapeHTML(roomData.revealedCover)}" class="player-result-cover">` : "";
 
         // Build score list for sync
         let scoresHtm = "<div class='player-scores-list'>";
         if (roomData.scores) {
             [...roomData.scores].sort((a, b) => b.score - a.score).forEach((t, i) => {
-                scoresHtm += `<div class="player-score-item ${i === 0 ? 'gold' : ''}"><span>${t.name}</span><span>${t.score} PTS</span></div>`;
+                scoresHtm += `<div class="player-score-item ${i === 0 ? 'gold' : ''}"><span>${QuizUtils.escapeHTML(t.name)}</span><span>${QuizUtils.escapeHTML(t.score)} PTS</span></div>`;
             });
         }
         scoresHtm += "</div>";
@@ -779,8 +635,8 @@ window.updatePlayerInterface = (roomData) => {
             <div class="player-result-title" style="color:${isWinner ? 'var(--secondary)' : 'var(--primary)'}; font-size:1.8rem; margin:10px 0;">${titleLine}</div>
             <div style="font-size:0.8rem; color:var(--text-dim); text-transform:uppercase; letter-spacing:2px; margin-top:15px; border-top:1px solid rgba(255,255,255,0.1); padding-top:10px;">La réponse était :</div>
             <div style="font-size:1.3rem; font-weight:900; color:white; margin:10px 0 20px; line-height:1.2;">
-                <span style="display:block; font-size:0.9rem; opacity:0.8; font-weight:400;">${(roomData.revealedArtist || "Artiste inconnu").toUpperCase()}</span>
-                ${(roomData.revealedTitle || "Titre inconnu").toUpperCase()}
+                <span style="display:block; font-size:0.9rem; opacity:0.8; font-weight:400;">${QuizUtils.escapeHTML((roomData.revealedArtist || "Artiste inconnu").toUpperCase())}</span>
+                ${QuizUtils.escapeHTML((roomData.revealedTitle || "Titre inconnu").toUpperCase())}
             </div>
             ${scoresHtm}
         `;
@@ -794,7 +650,7 @@ window.updatePlayerInterface = (roomData) => {
         if (roomData.scores) {
             let podiumHtm = "<div class='player-scores-list' style='margin-top:20pxScale;'>";
             [...roomData.scores].sort((a, b) => b.score - a.score).forEach((t, i) => {
-                podiumHtm += `<div class="player-score-item ${i === 0 ? 'gold' : ''}"><span>#${i + 1} ${t.name}</span><span>${t.score} PTS</span></div>`;
+                podiumHtm += `<div class="player-score-item ${i === 0 ? 'gold' : ''}"><span>#${i + 1} ${QuizUtils.escapeHTML(t.name)}</span><span>${QuizUtils.escapeHTML(t.score)} PTS</span></div>`;
             });
             podiumHtm += "</div>";
             waitingMsg.innerHTML += podiumHtm;
@@ -822,7 +678,7 @@ const btnPlayerSpin = document.getElementById('btn-player-spin');
 if (btnPlayerSpin) {
     const triggerSpin = () => {
         if (state.roomRef) {
-            state.roomRef.child('wheelSpin').set(true);
+            state.roomRef.child('wheelSpin').set(true).catch(reportConnectionError);
             btnPlayerSpin.classList.add('hidden');
         }
     };
@@ -835,24 +691,14 @@ if (btnPlayerSpin) {
 
 // BUZZ Trigger for Player
 if (btnPlayerBuzz) {
-    const handleBuzz = () => {
-        if (!btnPlayerBuzz.disabled && state.roomRef) {
-            state.roomRef.child('buzz').set({
-                teamIdx: state.myTeamIdx,
-                timestamp: Date.now()
-            });
-            btnPlayerBuzz.disabled = true;
-
-            // Trigger Voice Recognition immediately on user gesture
-            if (state.gameMode === 'oral' || !state.gameMode) {
-                startVoiceRecognition();
-            }
-
-            // Re-warm remote audio on gesture to keep Safari happy
-            if (state.isRemote && window.playerAudio) {
-                window.playerAudio.play().catch(e => { });
-            }
-        }
+    const handleBuzz = async () => {
+        if (btnPlayerBuzz.disabled || !state.roomRef) return;
+        btnPlayerBuzz.disabled = true;
+        try {
+            if (!await claimBuzz()) { waitingMsg.innerText = 'Une autre équipe a buzzé, ou connexion indisponible.'; return; }
+            waitingMsg.innerText = state.gameMode === 'host' ? 'Répondez à voix haute : l’hôte valide.' : 'À vous ! Touchez Répondre pour activer le micro.';
+        } catch (error) { reportConnectionError(error); }
+        finally { btnPlayerBuzz.disabled = false; }
     };
     btnPlayerBuzz.addEventListener('click', handleBuzz);
     btnPlayerBuzz.addEventListener('touchstart', (e) => {
@@ -873,9 +719,10 @@ function setupRecognition(instance) {
     instance.lang = 'fr-FR';
     instance.continuous = false;
     instance.interimResults = true;
-    instance.maxAlternatives = 1;
+    instance.maxAlternatives = 5;
 
     instance.onstart = () => {
+        state.recognitionRound = state.roundId;
         isRecognizing = true;
         vocalHasResult = false;
         logDebug("🎤 Micro ON");
@@ -883,41 +730,26 @@ function setupRecognition(instance) {
         if (msg) msg.innerText = "🎤 JE VOUS ÉCOUTE...";
     };
 
-    instance.onresult = (event) => {
-        const transcript = event.results[0][0].transcript;
-        const isFinal = event.results[0].isFinal;
-
-        vocalHasResult = true;
-
-        if (state.roomRef) {
-            state.roomRef.child('vocalAnswer').set({
-                teamIdx: state.myTeamIdx !== null ? state.myTeamIdx : 0,
-                text: transcript,
-                isFinal: isFinal,
-                timestamp: Date.now()
-            });
-        } else if (state.soloMode && window.handleRemoteVocal) {
-            window.handleRemoteVocal({
-                teamIdx: 0,
-                text: transcript,
-                isFinal: isFinal
-            });
+    instance.onresult = async (event) => {
+        if (state.recognitionRound !== state.roundId) return;
+        if (!(state.soloMode ? lastBuzzedTeam !== null && !state.isPlaying : state.canSpeak)) return;
+        const result = event.results[event.resultIndex];
+        const alternatives = Array.from(result).slice(0, 5).map(item => ({ text: item.transcript.slice(0, 300), confidence: item.confidence || 0 }));
+        const transcript = alternatives[0]?.text || '';
+        vocalHasResult = result.isFinal;
+        if (state.soloMode) {
+            handleRemoteVocal({ teamIdx: 0, text: transcript, alternatives, isFinal: result.isFinal });
+        } else if (state.roomRef && result.isFinal) {
+            try { await state.roomRef.child('vocalAnswer').set(eventPayload({ text: transcript, alternatives, isFinal: true })); }
+            catch (error) { reportConnectionError(error); }
         }
-
-        const waitingMsg = document.getElementById('waiting-msg');
-        if (waitingMsg) waitingMsg.innerText = "🎤 " + transcript.toUpperCase();
+        document.getElementById('waiting-msg').innerText = 'J’ai entendu : ' + transcript;
     };
-
     instance.onend = () => {
         isRecognizing = false;
-        logDebug("🎤 Micro OFF");
-
-        // Auto-reprise en mode solo oral si aucun résultat ou micro interrompu (ex: timeout sans voix)
-        if (!vocalHasResult && state.soloMode && (state.gameMode === 'oral' || !state.gameMode) && !state.isPlaying) {
-            const btnWrong = document.getElementById('btn-wrong');
-            if (btnWrong) {
-                btnWrong.click(); // Repulse comme fausse réponse (la musique va continuer)
-            }
+        if (!vocalHasResult && state.soloMode && lastBuzzedTeam !== null && !state.isPlaying) {
+            showHostReview('Aucune réponse reconnue. Réessayez le micro ou choisissez une proposition.');
+            showHints();
         }
     };
 
@@ -943,7 +775,8 @@ if (SpeechRecognition) {
 function startVoiceRecognition() {
     try {
         const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-        if (!SR) return false;
+        if (!SR || !window.isSecureContext || state.gameMode === 'host') return false;
+        if (!state.soloMode && !state.canSpeak) return false;
 
         if (!recognition) {
             recognition = new SR();
@@ -952,25 +785,9 @@ function startVoiceRecognition() {
 
         if (isRecognizing) return true;
 
-        // Safari requires a fresh cycle if it was just stop()ed,
-        // but it ALSO requires synchronous start on first launch!
-        try {
-            if (!isRecognizing) {
-                recognition.start();
-                logDebug("🎤 Mic Start Triggered (Sync)");
-            }
-        } catch (syncErr) {
-            setTimeout(() => {
-                try {
-                    if (!isRecognizing) {
-                        recognition.start();
-                        logDebug("🎤 Mic Start Triggered (Async fallback)");
-                    }
-                } catch (e) {
-                    // Ignore
-                }
-            }, 100);
-        }
+        isRecognizing = true;
+        try { recognition.start(); }
+        catch (error) { isRecognizing = false; return false; }
         return true;
     } catch (e) {
         logDebug("🎤 Recognition Start Error: " + e.message);
@@ -981,7 +798,7 @@ function startVoiceRecognition() {
 function stopVoiceRecognition() {
     if (recognition && isRecognizing) {
         try {
-            recognition.stop();
+            recognition.abort();
             isRecognizing = false;
             logDebug("🎤 Micro STOPPED (Forced)");
         } catch (e) {
@@ -992,7 +809,7 @@ function stopVoiceRecognition() {
 window.stopVoiceRecognition = stopVoiceRecognition;
 window.startVoiceRecognition = startVoiceRecognition;
 
-function syncRemoteAudio(url, rate, serverTime) {
+function syncRemoteAudio(url, rate, serverTime, position = 0) {
     if (!url || !window.playerAudio) return;
     window.lastSyncRate = rate || 1.0;
 
@@ -1013,7 +830,7 @@ function syncRemoteAudio(url, rate, serverTime) {
 
     // Calculate offset based on server time + offset
     const now = Date.now() + (typeof serverTimeOffset !== 'undefined' ? serverTimeOffset : 0);
-    let offset = (now - serverTime) / 1000;
+    let offset = position + Math.max(0, (now - serverTime) / 1000) * rate;
 
     // Safety: don't seek too far or into negative
     if (offset < 0) offset = 0;
@@ -1106,21 +923,16 @@ function showPlayerChoices(choices) {
         if (bts[i]) {
             bts[i].innerText = c;
             bts[i].classList.remove('hidden');
-            const handleChoice = () => {
-                if (state.roomRef) {
-                    state.roomRef.child('answer').set({
-                        teamIdx: state.myTeamIdx,
-                        choice: c,
-                        timestamp: Date.now() + (window.serverTimeOffset || 0)
-                    });
-                }
-                playerChoices.classList.add('hidden');
-                waitingMsg.innerText = "RÉPONSE ENVOYÉE...";
-
-                // Re-warm remote audio on gesture (Safari stabilization)
-                if (state.isRemote && window.playerAudio) {
-                    window.playerAudio.play().catch(e => { });
-                }
+            const handleChoice = async () => {
+                if (!state.roomRef || state.sendingAnswer) return;
+                state.sendingAnswer = true;
+                try {
+                    if (!await claimBuzz()) { waitingMsg.innerText = 'Une autre équipe a la main.'; return; }
+                    await state.roomRef.child('answer').transaction(current => current === null ? eventPayload({ choice: c }) : undefined, undefined, false);
+                    playerChoices.classList.add('hidden');
+                    waitingMsg.innerText = 'RÉPONSE ENVOYÉE...';
+                } catch (error) { reportConnectionError(error); }
+                finally { state.sendingAnswer = false; }
             };
             bts[i].onclick = handleChoice;
             bts[i].ontouchstart = (e) => {

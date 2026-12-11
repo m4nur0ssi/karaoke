@@ -67,7 +67,11 @@ themeCards.forEach(card => {
     });
 });
 
-function startTheme(theme) {
+async function startTheme(theme) {
+    if (state.preparingAudio) return;
+    state.sessionGeneration = (state.sessionGeneration || 0) + 1;
+    const generation = state.sessionGeneration;
+    state.preparedSongs = null;
     if (window.syncSongs) window.syncSongs();
 
     // Anti-blocage mobile : geste utilisateur ici pour débloquer le player
@@ -85,6 +89,13 @@ function startTheme(theme) {
     }
     state.round = 0;
 
+    if (document.getElementById('check-prepare-audio').checked) {
+        state.preparingAudio = true;
+        try { await prepareThemeAudio(theme, generation); }
+        finally { if (generation === state.sessionGeneration) state.preparingAudio = false; }
+        if (generation !== state.sessionGeneration || !state.preparedSongs?.length) return;
+        state.maxRounds = Math.min(15, state.preparedSongs.length);
+    }
     showScreen('game');
     nextSong();
 }
@@ -100,7 +111,7 @@ audioPlayer.addEventListener('playing', () => {
 });
 
 
-async function fetchPreview(artist, title, theme, brand) {
+async function fetchPreviewFromNetwork(artist, title, theme, brand) {
     let controller = null;
     let timeoutId = null;
 
@@ -127,7 +138,7 @@ async function fetchPreview(artist, title, theme, brand) {
         if (brand && theme === 'series') queryStr = `${brand} theme TV`;
         const query = queryStr.replace(/['"]/g, "");
 
-        const response = await fetch(`https://itunes.apple.com/search?term=${encodeURIComponent(query)}&entity=song&limit=5&country=FR`, {
+        const response = await boundedFetch(`https://itunes.apple.com/search?term=${encodeURIComponent(query)}&entity=song&limit=5&country=FR`, {
             signal: controller ? controller.signal : undefined
         });
 
@@ -137,7 +148,7 @@ async function fetchPreview(artist, title, theme, brand) {
         // Fallback for Movies if first search yields nothing
         if ((!data.results || data.results.length === 0) && theme === 'movies' && brand) {
             const fallbackQuery = `${brand} soundtrack`.replace(/['"]/g, "");
-            const fbRes = await fetch(`https://itunes.apple.com/search?term=${encodeURIComponent(fallbackQuery)}&entity=song&limit=5&country=FR`);
+            const fbRes = await boundedFetch(`https://itunes.apple.com/search?term=${encodeURIComponent(fallbackQuery)}&entity=song&limit=5&country=FR`);
             data = await fbRes.json();
         }
 
@@ -207,7 +218,7 @@ async function fetchPreview(artist, title, theme, brand) {
                         for (const searchBrand of searchTerms) {
                             let foundCover = false;
                             for (const entity of ['movie', 'tvSeason']) {
-                                let coverResponse = await fetch(`https://itunes.apple.com/search?term=${encodeURIComponent(searchBrand)}&entity=${entity}&limit=3&country=FR`, {
+                                let coverResponse = await boundedFetch(`https://itunes.apple.com/search?term=${encodeURIComponent(searchBrand)}&entity=${entity}&limit=3&country=FR`, {
                                     signal: secController ? secController.signal : undefined
                                 });
                                 let coverData = await coverResponse.json();
@@ -231,7 +242,7 @@ async function fetchPreview(artist, title, theme, brand) {
 
         // Fallback Deezer — with artist validation
         try {
-            const dzRes = await fetch(`https://api.deezer.com/search?q=${encodeURIComponent(query)}&limit=5`);
+            const dzRes = await boundedFetch(`https://api.deezer.com/search?q=${encodeURIComponent(query)}&limit=5`);
             const dzData = await dzRes.json();
             if (dzData.data && dzData.data.length > 0) {
                 const isNonArtistTheme = ['series', 'clubdorothee', 'disney', 'cartoons', 'movies'].includes(theme);
@@ -251,7 +262,78 @@ async function fetchPreview(artist, title, theme, brand) {
     return null;
 }
 
+const previewCacheKey = 'quiz-preview-cache-v1';
+let previewCache = {};
+try { previewCache = JSON.parse(localStorage.getItem(previewCacheKey) || '{}') || {}; } catch {}
+const previewKey = (artist, title, theme, brand) => JSON.stringify([artist, title, theme, brand || '']);
+async function boundedFetch(url, options = {}) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 4500);
+    const abort = () => controller.abort();
+    options.signal?.addEventListener('abort', abort, { once: true });
+    if (options.signal?.aborted) controller.abort();
+    try {
+        const response = await fetch(url, { ...options, signal: controller.signal });
+        if (!response.ok) throw new Error('HTTP ' + response.status);
+        const data = await response.json();
+        return { json: async () => data };
+    } finally { clearTimeout(timer); options.signal?.removeEventListener('abort', abort); }
+}
+async function fetchPreview(artist, title, theme, brand) {
+    const key = previewKey(artist, title, theme, brand);
+    const cached = previewCache[key];
+    if (cached && Date.now() - cached.savedAt < 7 * 86400000 && cached.audio?.startsWith('https://')) return cached;
+    const result = await fetchPreviewFromNetwork(artist, title, theme, brand);
+    if (result) {
+        previewCache[key] = { ...result, savedAt: Date.now() };
+        try { localStorage.setItem(previewCacheKey, JSON.stringify(previewCache)); } catch {}
+    }
+    return result;
+}
+function checkAudioUrl(url) {
+    return new Promise(resolve => {
+        const probe = new Audio();
+        const finish = ok => { clearTimeout(timer); probe.onloadeddata = probe.onerror = null; probe.removeAttribute('src'); probe.load(); resolve(ok); };
+        const timer = setTimeout(() => finish(false), 5000);
+        probe.preload = 'auto';
+        probe.onloadeddata = () => finish(true);
+        probe.onerror = () => finish(false);
+        probe.src = url;
+        probe.load();
+    });
+}
+async function prepareThemeAudio(theme, generation) {
+    const status = document.getElementById('preparation-status');
+    const pool = theme === 'random' ? Object.entries(state.songs).filter(([key]) => key !== 'random')
+        .flatMap(([key, songs]) => songs.map(song => ({ ...song, sourceTheme: key }))) :
+        (state.songs[theme] || []).map(song => ({ ...song, sourceTheme: theme }));
+    const candidates = shuffle(pool).slice(0, 20);
+    status.textContent = 'Vérification des extraits en cours…';
+    const ready = [];
+    let checked = 0;
+    // Two workers limit API pressure while warming and validating the playlist.
+    await Promise.all([0, 1].map(async () => {
+        while (candidates.length && ready.length < 15 && generation === state.sessionGeneration) {
+            const song = candidates.pop();
+            const result = await fetchPreview(song.artist, song.title, song.sourceTheme, song.brand);
+            if (result && await checkAudioUrl(result.audio)) ready.push(song);
+            else delete previewCache[previewKey(song.artist, song.title, song.sourceTheme, song.brand)];
+            checked++;
+            if (generation === state.sessionGeneration) status.textContent = `${checked} extraits vérifiés · ${Math.min(15, ready.length)} prêts`;
+        }
+    }));
+    if (generation !== state.sessionGeneration) return;
+    state.preparedSongs = ready.slice(0, 15);
+    status.textContent = ready.length ? `${state.preparedSongs.length} extraits prêts.` : 'Aucun extrait accessible. Vérifiez Internet, puis choisissez à nouveau le thème.';
+}
+
 async function nextSong() {
+    state.roundId = globalThis.crypto?.randomUUID?.() || `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+    const roundId = state.roundId;
+    state.answerPending = false;
+    lastBuzzedTeam = null;
+    hideHostReview();
+    stopVoiceRecognition();
     // Check if game is over
     if (state.round >= state.maxRounds) {
         showResults();
@@ -314,6 +396,8 @@ async function nextSong() {
         if (state.roomRef) {
             state.roomRef.update({
                 status: 'loading',
+                roundId: state.roundId,
+                clock: null,
                 buzzerTeam: null,
                 vocalAnswer: null,
                 buzz: null,
@@ -327,7 +411,7 @@ async function nextSong() {
         // Sécurité : Si le chargement prend trop de temps (timeout réseau), on affiche un moyen de passer
         // Sécurité chargement (pas de message moche)
         const loadingSafetyTimeout = setTimeout(() => {
-            if (countdownEl.classList.contains('hidden')) {
+            if (state.roundId === roundId && !state.isPlaying) {
                 btnNext.innerText = "PASSER CE TITRE";
                 btnNext.classList.remove('hidden');
             }
@@ -385,6 +469,7 @@ async function nextSong() {
             activeTheme = randomTheme;
         }
 
+        if (state.preparedSongs) themeSongs = state.preparedSongs;
         let result = null;
         let attempts = 0;
         const maxAttempts = 5;
@@ -408,11 +493,14 @@ async function nextSong() {
 
         while (!result && attempts < 10) { // Increased to 10 attempts
             let candidate = availableSongs[Math.floor(Math.random() * availableSongs.length)];
+            if (!candidate) break;
+            activeTheme = candidate.sourceTheme || activeTheme;
             state.currentSong = candidate;
 
             let searchArtist = state.currentSong.artist;
             if (searchArtist === "Générique" || searchArtist === "Soundtrack") searchArtist = "";
-            result = await fetchPreview(searchArtist, state.currentSong.title, activeTheme, state.currentSong.brand);
+            result = await fetchPreview(state.currentSong.artist, state.currentSong.title, activeTheme, state.currentSong.brand);
+            if (state.roundId !== roundId || state.screen !== 'game') return;
 
             if (!result || !result.audio) {
                 attempts++;
@@ -448,44 +536,18 @@ async function nextSong() {
                 return false;
             };
 
-            if (state.currentSong.hints && state.currentSong.hints.length > 0) {
-                let pool = [...state.currentSong.hints];
-                // Ensure correctChoice is in the pool
-                if (!pool.some(h => tooSimilar(h, correctChoice))) {
-                    pool.unshift(correctChoice);
-                }
-                // Filter out labels too similar to EACH OTHER
-                let uniquePool = [];
-                pool.forEach(item => {
-                    if (!uniquePool.some(u => tooSimilar(u, item))) {
-                        uniquePool.push(item);
-                    }
-                });
-                pool = uniquePool.slice(0, 4);
-
-                // Ensure exactly 4 entries (fill from theme if needed)
-                if (pool.length < 4) {
-                    const extras = Array.from(new Set(themeSongs.map(s => getDisplayTarget(s))))
-                        .filter(c => !pool.some(p => tooSimilar(p, c)));
-                    extras.sort(() => Math.random() - 0.5);
-                    pool = [...pool, ...extras].slice(0, 4);
-                }
-                state.currentSong.hints = pool.sort(() => Math.random() - 0.5);
-            } else {
-                let pool = Array.from(new Set(themeSongs.map(s => getDisplayTarget(s))));
-                // Filter out labels too similar to correctChoice
-                pool = pool.filter(c => !tooSimilar(c, correctChoice));
-                pool.sort(() => Math.random() - 0.5);
-
-                let choices = [correctChoice];
-                for (let p of pool) {
-                    if (choices.length >= 4) break;
-                    if (!choices.some(c => tooSimilar(c, p))) {
-                        choices.push(p);
-                    }
-                }
-                state.currentSong.hints = choices.sort(() => Math.random() - 0.5);
-            }
+            // Les fausses propositions viennent du même thème que la chanson (même en mode aléatoire),
+            // ne ressemblent pas à la bonne réponse et ne doivent jamais être elles aussi "justes".
+            const songTheme = state.currentSong.sourceTheme || activeTheme;
+            const sameThemeSongs = (state.songs && state.songs[songTheme]) || themeSongs;
+            const isWrongLabel = c => c && !tooSimilar(c, correctChoice) && !isCorrectAnswer(c, state.currentSong);
+            let choices = [correctChoice];
+            const addChoices = list => list.forEach(c => {
+                if (choices.length < 4 && isWrongLabel(c) && !choices.some(x => tooSimilar(x, c))) choices.push(c);
+            });
+            addChoices([...(state.currentSong.hints || [])]);
+            addChoices(shuffle(Array.from(new Set(sameThemeSongs.map(getDisplayTarget)))));
+            state.currentSong.hints = shuffle(choices);
 
             audioPlayer.src = result.audio;
             audioPlayer.load();
@@ -493,7 +555,7 @@ async function nextSong() {
             // Sync loading status to players & Reset states
             if (state.roomRef) {
                 state.roomRef.update({
-                    status: 'playing',
+                    status: 'loading',
                     audioUrl: result.audio,
                     mysteryRate: state.mysteryRate,
                     currentModifier: state.currentModifier,
@@ -509,7 +571,7 @@ async function nextSong() {
                     jokers: state.jokers,
                     activeJoker: null,
                     showHintsToPlayer: state.gameMode === 'buttons',
-                    timestamp: Date.now() + (window.serverTimeOffset || 0)
+                    timestamp: serverNow()
                 });
             }
 
@@ -548,6 +610,7 @@ async function nextSong() {
 
             audioPlayer.play().then(() => {
                 clearTimeout(loadingSafetyTimeout);
+                if (state.roundId !== roundId || state.screen !== 'game') return;
                 // Double check rate on actual playback start
                 audioPlayer.playbackRate = state.mysteryRate;
                 state.isPlaying = true;
@@ -596,34 +659,23 @@ async function nextSong() {
 }
 
 function startTimer() {
-    if (state.interval) clearInterval(state.interval);
+    clearInterval(state.interval);
+    const clock = { startedAt: serverNow(), duration: state.timer };
+    state.clock = clock;
+    if (state.roomRef) state.roomRef.update({ clock, status: 'playing', audioPosition: audioPlayer.currentTime, timestamp: clock.startedAt }).catch(reportConnectionError);
+    let previous = state.timer;
     state.interval = setInterval(() => {
-        state.timer--;
+        state.timer = QuizUtils.remaining(clock, serverNow());
         countdownEl.innerText = state.timer;
-
-        // Sync timer with Firebase for clients
-        if (state.roomRef) {
-            state.roomRef.update({ timer: state.timer });
-        }
-
-        if (state.timer === 10) {
-            showHints();
-        }
-
-        if (state.timer <= 0) {
-            clearInterval(state.interval);
-            handleTimeout();
-        }
-    }, 1000);
+        if (previous > 10 && state.timer <= 10) showHints();
+        previous = state.timer;
+        if (state.timer <= 0) { clearInterval(state.interval); handleTimeout(); }
+    }, 200);
 }
 
 function handleRemoteBuzz(teamIdx) {
-    // Allow buzz if playing OR if we are on the game screen waiting for the "Play" click
-    const isWaitingForPlay = (btnNext.innerText === "LANCER LE SON" && !btnNext.classList.contains('hidden'));
-    // Fix: also allow buzz if answer has arrived (state.isPlaying may already be false for buzz events arriving late)
-    const answerJustArrived = (lastBuzzedTeam === null && revealCard.classList.contains('hidden'));
-    if (!state.isPlaying && !isWaitingForPlay && !answerJustArrived) return;
-
+    if (state.role !== 'host' || !state.isPlaying || lastBuzzedTeam !== null || !Number.isInteger(teamIdx) || !state.teams[teamIdx] || teamIdx >= state.teamCount) return;
+    state.answerPending = false;
     // Local buzz handling logic
     audioPlayer.pause();
     state.isPlaying = false;
@@ -646,6 +698,8 @@ function handleRemoteBuzz(teamIdx) {
     }
 
     playTone(440, 'triangle', 0.3);
+
+    showHostReview(state.gameMode === 'host' ? `${state.teams[teamIdx].name} : répondez à voix haute. L’hôte valide.` : 'En attente de la réponse. Vous pouvez aussi valider à la main.');
 
     // In Oral mode, we wait the 5s before showing validation and card
     if (state.gameMode === 'oral' || !state.gameMode) {
@@ -671,112 +725,19 @@ function handleRemoteBuzz(teamIdx) {
 }
 
 function isCorrectAnswer(choice, song) {
-    if (!choice || !song) return false;
-    const clean = (s) => s.toLowerCase()
-        .normalize('NFD')
-        .replace(/[\u0300-\u036f]/g, '')
-        .replace(/\b(?:you too|you two|u two)\b/g, 'u2')
-        .replace(/[^a-z0-9]/g, '');
-    const c = clean(choice);
-
-    // v43: Strict check for Disney theme (brand only = cartoon name)
-    if (state.currentTheme === 'disney') {
-        if (song.brand && clean(song.brand).includes(c)) return true;
-        if (song.brand && c.includes(clean(song.brand))) return true;
-        return false;
-    }
-
-    if (song.artist && song.artist !== "Générique" && song.artist !== "Soundtrack" && clean(song.artist).includes(c)) return true;
-    if (song.brand && clean(song.brand).includes(c)) return true;
-    if (song.title && clean(song.title).includes(c)) return true;
-
-    if (song.artist && song.artist !== "Générique" && song.artist !== "Soundtrack" && c.includes(clean(song.artist))) return true;
-    if (song.brand && c.includes(clean(song.brand))) return true;
-    if (song.title && c.includes(clean(song.title))) return true;
-
-    return false;
+    return QuizUtils.correct(choice, song, song?.sourceTheme || state.currentTheme);
 }
 
-function handleRemoteAnswer(answerData) {
-    if (state.role !== 'host') return;
-
-    // Prise de main automatique ou sélection directe par hint (Mode Oral)
-    if (state.gameMode === 'oral' && (state.isPlaying || lastBuzzedTeam !== null)) {
-        // En mode oral, si on clique sur un hint, c'est une victoire directe (ou défaite)
-        if (isCorrectAnswer(answerData.choice, state.currentSong)) {
-            lastBuzzedTeam = answerData.teamIdx;
-            state.roomRef.child('answer').set(null);
-            btnCorrect.click();
-            return;
-        } else {
-            // Mauvaise réponse via hint en mode oral
-            state.roomRef.child('answer').set(null);
-            applyWrongPenalty(answerData.teamIdx);
-            displayFeedback("MAUVAISE RÉPONSE !", "feedback-dommage");
-            playTone(110, 'sawtooth', 0.2);
-            return;
-        }
-    }
-
-    if (lastBuzzedTeam === null) {
-        handleRemoteBuzz(answerData.teamIdx);
-        // Fix: if handleRemoteBuzz returned early (music already paused), force-set lastBuzzedTeam
-        if (lastBuzzedTeam === null) {
-            lastBuzzedTeam = answerData.teamIdx;
-            audioPlayer.pause();
-            state.isPlaying = false;
-            clearInterval(state.interval);
-        }
-    } else if (lastBuzzedTeam !== answerData.teamIdx) {
-        // Ignorer les clics des autres équipes pendant que quelqu'un a la main
-        return;
-    }
-
-    // Clear the answer in Firebase to avoid loops
-    state.roomRef.child('answer').set(null);
-
-    if (isCorrectAnswer(answerData.choice, state.currentSong)) {
-        lastBuzzedTeam = answerData.teamIdx;
-
-        // v46: On déclenche le bouton "Correct" (qui gère points + feedback + victory)
-        btnCorrect.click();
-    } else {
-        logDebug("Mauvaise réponse de l'équipe " + (answerData.teamIdx + 1));
-        // On déclenche le bouton "Wrong" pour la pénalité
-        applyWrongPenalty(answerData.teamIdx);
-
-        displayFeedback("MAUVAISE RÉPONSE ! ON CONTINUE...", "feedback-dommage");
-        playTone(220, 'sawtooth', 0.2);
-
-        // Reprendre après un petit délai de 1.5s
-        setTimeout(() => {
-            if (state.roomRef) {
-                state.roomRef.update({
-                    status: 'playing',
-                    buzzerTeam: null,
-                    buzzerName: null,
-                    answer: null,
-                    buzz: null
-                });
-            }
-            lastBuzzedTeam = null; // Important : Permet à nouveau de prendre la main
-            bravoContainer.innerHTML = '';
-            audioPlayer.play().then(() => {
-                state.isPlaying = true;
-
-                // Restore host UI elements hidden during buzz
-                countdownEl.classList.remove('hidden');
-                if (state.timer <= 10) {
-                    showHints();
-                }
-
-                startTimer();
-            });
-        }, 1500);
-    }
+function handleRemoteAnswer(data) {
+    if (state.role !== 'host' || state.answerPending || state.gameMode === 'host' || data.roundId !== state.roundId) return;
+    if (lastBuzzedTeam === null && state.isPlaying) handleRemoteBuzz(data.teamIdx);
+    if (lastBuzzedTeam !== data.teamIdx) return;
+    if (isCorrectAnswer(data.choice, state.currentSong)) btnCorrect.click();
+    else btnWrong.click();
 }
 
 function applyWrongPenalty(teamIdx) {
+    const scoreBefore = state.teams[teamIdx].score;
     state.streakTeam = null;
     state.streakCount = 0;
 
@@ -796,117 +757,24 @@ function applyWrongPenalty(teamIdx) {
         }
     }
     updateScores();
+    return scoreBefore - state.teams[teamIdx].score;
 }
 
 function handleRemoteVocal(data) {
-    if (state.role !== 'host') return;
-    // Guard: ignore vocal data if already revealed/finished
-    if (!state.isPlaying && lastBuzzedTeam === null && !revealCard.classList.contains('hidden')) return;
-
-    const vocalDisplay = document.getElementById('vocal-answer-display');
-    if (vocalDisplay) {
-        vocalDisplay.innerText = `L'équipe dit : "${data.text}"`;
-        vocalDisplay.classList.remove('hidden');
-    }
-
+    if (state.role !== 'host' || state.answerPending || state.gameMode === 'host' || lastBuzzedTeam !== data.teamIdx || state.isPlaying) return;
     if (!state.currentSong || !data.text) return;
-
-    const transcript = data.text.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
-
-    let targets = [];
-    if (['disney', 'clubdorothee', 'series', 'cartoons', 'movies'].includes(state.currentTheme)) {
-        if (state.currentSong.brand) targets.push(state.currentSong.brand);
-        else targets.push(state.currentSong.title); // Fallback
-    } else {
-        if (state.currentSong.artist && state.currentSong.artist !== "Générique" && state.currentSong.artist !== "Soundtrack") {
-            targets.push(state.currentSong.artist);
-        }
-        if (state.currentSong.brand) {
-            targets.push(state.currentSong.brand);
-        }
-        if (state.currentSong.title) {
-            targets.push(state.currentSong.title);
-        }
-    }
-    if (state.currentSong.hints && state.currentSong.hints.length && !['disney', 'clubdorothee', 'series', 'cartoons', 'movies'].includes(state.currentTheme)) {
-        targets.push(state.currentSong.hints[0]);
-    }
-
-    targets = targets.map(t => t.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, ""));
-
-    let isCorrect = isCorrectAnswer(data.text, state.currentSong);
-
-    const normalizePhonetic = (str) => {
-        return str.replace(/ph/g, "f")
-            .replace(/th/g, "z")
-            .replace(/ea/g, "i")
-            .replace(/oo/g, "ou")
-            .replace(/y/g, "i")
-            .replace(/c/g, "k")
-            .replace(/sh/g, "ch")
-            .replace(/x/g, "ks")
-            .replace(/w/g, "ou")
-            .replace(/(.)\1/g, "$1");
-    };
-
-    for (let target of targets) {
-        if (isCorrect) break;
-        let cleanTarget = target.replace(/[^a-z0-9]/g, "");
-        let cleanTranscript = transcript.replace(/[^a-z0-9]/g, "");
-        if (cleanTarget.length < 3 && cleanTranscript !== cleanTarget) continue;
-
-        if (cleanTranscript.includes(cleanTarget)) {
-            isCorrect = true;
-            break;
-        }
-
-        let phTarget = normalizePhonetic(cleanTarget);
-        let phTranscript = normalizePhonetic(cleanTranscript);
-
-        if (phTranscript.includes(phTarget)) {
-            isCorrect = true; break;
-        }
-
-        let distThreshold = Math.max(1, Math.floor(phTarget.length / 4));
-        if (phTarget.length < 4) distThreshold = 0;
-
-        for (let i = 0; i <= phTranscript.length - phTarget.length + distThreshold; i++) {
-            for (let lenOffset = -distThreshold; lenOffset <= distThreshold; lenOffset++) {
-                let subLen = phTarget.length + lenOffset;
-                if (subLen <= 0 || i + subLen > phTranscript.length) continue;
-                let sub = phTranscript.substring(i, i + subLen);
-
-                let a = phTarget, b = sub;
-                let matrix = [];
-                for (let k = 0; k <= b.length; k++) { matrix[k] = [k]; }
-                for (let k = 0; k <= a.length; k++) { matrix[0][k] = k; }
-                for (let m = 1; m <= b.length; m++) {
-                    for (let n = 1; n <= a.length; n++) {
-                        if (b.charAt(m - 1) == a.charAt(n - 1)) matrix[m][n] = matrix[m - 1][n - 1];
-                        else matrix[m][n] = Math.min(matrix[m - 1][n - 1] + 1, Math.min(matrix[m][n - 1] + 1, matrix[m - 1][n] + 1));
-                    }
-                }
-
-                if (matrix[b.length][a.length] <= distThreshold) {
-                    isCorrect = true; break;
-                }
-            }
-            if (isCorrect) break;
-        }
-        if (isCorrect) break;
-    }
-
-    lastBuzzedTeam = data.teamIdx;
-
-    if (isCorrect) {
-        revealArtist.innerText = state.currentSong.artist || "Artiste inconnu";
-        revealTitle.innerText = state.currentSong.title || "Titre inconnu";
-        revealCard.classList.remove('hidden');
-        revealCard.classList.add('stitch-reveal-anim');
-        btnCorrect.click();
-    } else if (data.isFinal) {
-        // En mode vocal, on ne déclenche la pénalité QUE si c'est le résultat final
-        btnWrong.click();
+    const vocalDisplay = document.getElementById('vocal-answer-display');
+    vocalDisplay.innerText = `J’ai entendu : « ${data.text} »`;
+    vocalDisplay.classList.remove('hidden');
+    if (!data.isFinal) return;
+    const alternatives = Array.isArray(data.alternatives) ? data.alternatives : [{ text: data.text, confidence: 0 }];
+    // iOS/Safari reports confidence 0 (unknown): accept the match; only reject a clearly low confidence.
+    const isVoiceMatch = item => QuizUtils.voiceCorrect(item.text, state.currentSong, state.currentSong?.sourceTheme || state.currentTheme);
+    const matched = alternatives.find(item => isVoiceMatch(item) && (!item.confidence || item.confidence >= 0.3));
+    if (matched) btnCorrect.click();
+    else {
+        stopVoiceRecognition();
+        showHostReview(`J’ai entendu : « ${data.text} ». ${alternatives.some(isVoiceMatch) ? 'Confiance insuffisante.' : 'Réponse non reconnue.'} Confirmez la réponse ou réessayez.`);
     }
 }
 window.handleRemoteVocal = handleRemoteVocal;
@@ -930,6 +798,7 @@ function handleTimeout() {
 }
 
 function showHints() {
+    if (state.gameMode === 'host') return;
     if (!state.currentSong || !state.currentSong.hints) return;
 
     const hints = document.getElementById('hints');
@@ -1022,6 +891,11 @@ function victory(keepPlaying = false) {
 }
 
 btnCorrect.addEventListener('click', () => {
+    if (lastBuzzedTeam === null || state.answerPending) return;
+    state.answerPending = true;
+    vocalHasResult = true;
+    hideHostReview();
+    stopVoiceRecognition();
     if (lastBuzzedTeam === null && !revealCard.classList.contains('hidden')) return; // Guard against redundant calls
 
     if (lastBuzzedTeam !== null) {
@@ -1101,6 +975,12 @@ btnCorrect.addEventListener('click', () => {
 });
 
 btnWrong.addEventListener('click', () => {
+    if (lastBuzzedTeam === null || state.answerPending) return;
+    state.answerPending = true;
+    const roundId = state.roundId;
+    vocalHasResult = true;
+    hideHostReview();
+    stopVoiceRecognition();
     if (lastBuzzedTeam === null && !revealCard.classList.contains('hidden')) return; // Guard against redundant calls
 
     const soloOralMode = state.soloMode && (state.gameMode === 'oral' || !state.gameMode);
@@ -1114,7 +994,7 @@ btnWrong.addEventListener('click', () => {
     if (state.currentModifier === 'bomb') penalty = 3;
 
     if (teamIdx !== null) {
-        applyWrongPenalty(teamIdx);
+        penalty = applyWrongPenalty(teamIdx);
     }
     if (state.soloMode) state.soloErrors++;
 
@@ -1132,6 +1012,8 @@ btnWrong.addEventListener('click', () => {
     if (viz) viz.classList.remove('hidden');
 
     setTimeout(() => {
+        if (state.roundId !== roundId || state.screen !== 'game') return;
+        state.answerPending = false;
         if (state.roomRef) {
             state.roomRef.update({
                 status: 'playing',
@@ -1222,7 +1104,11 @@ window.displayFeedback = displayFeedback;
 
 // Team Buzzers Delegation
 const teamsAction = document.getElementById('teams-action');
-const handleBuzz = (idx) => {
+const handleBuzz = async (idx) => {
+    if (!state.soloMode && state.roomRef) {
+        try { await claimBuzz(idx); } catch (error) { reportConnectionError(error); }
+        return;
+    }
     try {
         if (!state.isPlaying) return;
         state.isPlaying = false;
@@ -1244,29 +1130,16 @@ const handleBuzz = (idx) => {
         if (state.soloMode && (state.gameMode === 'oral' || !state.gameMode)) {
             displayFeedback("JE VOUS ÉCOUTE... 🎤", "feedback-bravo", true);
 
-            // Appel immédiat sans setTimeout pour préserver le geste utilisateur
-            if (window.startVoiceRecognition) {
-                const started = window.startVoiceRecognition();
-                if (started === false) {
-                    displayFeedback("MICRO INDISPONIBLE SUR CET APPAREIL", "feedback-dommage");
-                    setTimeout(() => {
-                        const btnWrong = document.getElementById('btn-wrong');
-                        if (btnWrong) btnWrong.click(); // Repulse comme fausse réponse
-                    }, 2500);
-                }
-            } else {
-                displayFeedback("MICRO INDISPONIBLE", "feedback-dommage");
-                setTimeout(() => {
-                    const btnWrong = document.getElementById('btn-wrong');
-                    if (btnWrong) btnWrong.click(); // Repulse comme fausse réponse
-                }, 2500);
+            if (!window.startVoiceRecognition?.()) {
+                showHostReview('Micro indisponible. Choisissez une proposition ou validez votre réponse.');
+                showHints();
             }
             // Fallback: Show hints after a delay in oral mode in solo
             if (hintsEl) {
                 if (soloOralFallbackTimeout) clearTimeout(soloOralFallbackTimeout);
                 soloOralFallbackTimeout = setTimeout(() => {
                     if (!state.isPlaying && lastBuzzedTeam !== null) {
-                        hintsEl.classList.remove('hidden');
+                        showHints();
                     }
                     soloOralFallbackTimeout = null;
                 }, 5000);
@@ -1347,7 +1220,8 @@ function activateJoker(teamIdx) {
 }
 
 function handlePlayerJoker() {
-    activateJoker(state.myTeamIdx);
+    if (!state.roomRef || state.remoteStatus !== 'playing') return;
+    state.roomRef.child('activeJoker').transaction(value => value === null ? state.myTeamIdx : undefined, undefined, false).catch(reportConnectionError);
 }
 
 const handleNextOrPlay = () => {
@@ -1638,7 +1512,7 @@ function showResults() {
         winnerNameEl.innerHTML = `
             <div class="results-stitch-tag">QUIZZY 2026</div>
             <div class="results-round-info">FIN DE SESSION</div>
-            <h2 style="font-size: 4rem; color: white; margin-top: 20px;">${winner.name.toUpperCase()}</h2>
+            <h2 style="font-size: 4rem; color: white; margin-top: 20px;">${QuizUtils.escapeHTML(winner.name.toUpperCase())}</h2>
         `;
         winnerMsgEl.innerHTML = `<div style="font-size: 2.5rem; font-weight: 900; color: white;">FÉLICITATIONS !</div>`;
 
@@ -1648,7 +1522,7 @@ function showResults() {
             podiumItem.innerHTML = `
                 <div class="podium-rank">#${index + 1}</div>
                 <div class="podium-bar">
-                    <div class="podium-name">${team.name}</div>
+                    <div class="podium-name">${QuizUtils.escapeHTML(team.name)}</div>
                     <div class="podium-pts">${team.score} PTS</div>
                 </div>
             `;

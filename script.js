@@ -2,7 +2,7 @@ const logDebug = (msg) => {
     console.log(msg);
     const logEl = document.getElementById('debug-log');
     if (logEl) {
-        logEl.innerHTML = `[${new Date().toLocaleTimeString()}] ${msg}<br>` + logEl.innerHTML;
+        logEl.textContent = `[${new Date().toLocaleTimeString()}] ${msg}\n` + logEl.textContent;
     }
 };
 
@@ -142,7 +142,7 @@ let lastBuzzedTeam = null;
 
 // Firebase Connection Monitor
 let serverTimeOffset = 0;
-if (typeof firebase !== 'undefined') {
+if (typeof firebase !== 'undefined' && firebase.apps.length) {
     firebase.database().ref('.info/serverTimeOffset').on('value', (snap) => {
         serverTimeOffset = snap.val() || 0;
     });
@@ -151,7 +151,7 @@ if (typeof firebase !== 'undefined') {
         state.dbConnected = connected;
         const statusEl = document.getElementById('firebase-status');
         if (statusEl) {
-            statusEl.innerText = connected ? "DB CONNECTÉE ✅" : "DB DÉCONNECTÉE ❌ (Auto-Secours...)";
+            statusEl.innerText = connected ? "DB CONNECTÉE ✅" : "DB DÉCONNECTÉE ❌";
             statusEl.style.color = connected ? "#00ff88" : "#ff3366";
             statusEl.style.cursor = "pointer";
             statusEl.onclick = () => {
@@ -167,9 +167,27 @@ function showScreen(name) {
     Object.values(screens).forEach(s => s && s.classList.remove('active'));
     screens[name].classList.add('active');
     state.screen = name;
+    document.querySelector('.preflight')?.classList.toggle('hidden', ['game', 'results'].includes(name));
 }
 
 function goHome() {
+    state.sessionGeneration = (state.sessionGeneration || 0) + 1;
+    state.preparingAudio = false;
+    state.roundId = null;
+    window.stopVoiceRecognition?.();
+    window.hideHostReview?.();
+    clearTimeout(autoNextTimeout);
+    clearInterval(autoNextInterval);
+    clearTimeout(soloOralFallbackTimeout);
+    window.playerAudio?.pause();
+    window.keepAliveAudio?.pause();
+    lastBuzzedTeam = null;
+    if (state.roomRef && state.role === 'host') {
+        state.roomRef.off();
+        state.roomRef.remove().catch(reportConnectionError);
+        state.roomRef = null;
+        state.roomId = null;
+    }
     if (state.role === 'player') {
         if (state.roomRef) state.roomRef.off();
         if (window.teamListener) window.teamListener.off();
@@ -195,81 +213,59 @@ if (navHome) {
     navHome.addEventListener('touchstart', (e) => { e.preventDefault(); goHome(); }, { passive: false });
 }
 
-// Host Room Creation
-btnRoleHost.addEventListener('click', () => {
-    state.role = 'host';
-    const charset = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
-    state.roomId = "";
-    for (let i = 0; i < 4; i++) state.roomId += charset.charAt(Math.floor(Math.random() * charset.length));
-
-    currentRoomIdSpan.innerText = state.roomId;
-    roomCodeDisplay.classList.remove('hidden');
-
-    if (window.firebase && firebase.apps.length) {
-        state.roomRef = firebase.database().ref('rooms/' + state.roomId);
-
-        const initData = {
-            status: 'initiating',
-            timestamp: Date.now(),
-            hostActive: true,
-            version: 'v2026_v55.0',
-            teams: state.teams.slice(0, state.teamCount).map(t => t.name)
-        };
-
-        state.roomRef.set(initData);
-
-        // REST Force Fallback
-        const forceREST = (data = initData) => {
-            const dbUrl = (typeof firebaseConfig !== 'undefined') ? firebaseConfig.databaseURL : "https://quizzgame2026-default-rtdb.firebaseio.com";
-            fetch(`${dbUrl}/rooms/${state.roomId}.json`, {
-                method: 'PATCH',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify(data)
-            }).catch(e => { });
-        };
-
-        forceREST();
-        if (window.syncHostTeams) setTimeout(window.syncHostTeams, 500);
-
-        setInterval(() => {
-            if (state.role === 'host' && state.roomId) {
-                const hb = { hostHeartbeat: Date.now() };
-                if (state.roomRef) state.roomRef.update(hb);
-                if (!state.dbConnected) forceREST(hb);
-            }
-        }, 3000);
-
-        state.roomRef.child('buzz').on('value', (snap) => {
+// A room is created only after anonymous authentication succeeds.
+btnRoleHost.addEventListener('click', async () => {
+    btnRoleHost.disabled = true;
+    try {
+        const user = await ensureQuizAuth();
+        if (state.roomRef) { state.roomRef.off(); await state.roomRef.remove(); }
+        state.roomRef = null;
+        state.soloMode = false;
+        state.role = 'host';
+        const charset = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+        for (let attempt = 0; attempt < 5; attempt++) {
+            const bytes = crypto.getRandomValues(new Uint8Array(6));
+            const code = Array.from(bytes, b => charset[b % charset.length]).join('');
+            const ref = firebase.database().ref('rooms/' + code);
+            const result = await ref.transaction(current => current === null ? {
+                hostUid: user.uid, expiresAt: serverNow() + 8 * 60 * 60 * 1000,
+                status: 'initiating', timestamp: serverNow(), mode: state.gameMode,
+                teams: state.teams.slice(0, state.teamCount).map(t => t.name)
+            } : undefined, undefined, false);
+            if (!result.committed) continue;
+            state.roomId = code;
+            state.roomRef = ref;
+            state.roomExpiresAt = result.snapshot.val().expiresAt;
+            break;
+        }
+        if (!state.roomRef) throw new Error('Impossible de créer un code disponible.');
+        currentRoomIdSpan.innerText = state.roomId;
+        roomCodeDisplay.classList.remove('hidden');
+        state.roomRef.child('buzz').on('value', snap => {
             const val = snap.val();
-            if (val && window.handleRemoteBuzz) window.handleRemoteBuzz(val.teamIdx);
+            if (val && val.roundId === state.roundId) handleRemoteBuzz(val.teamIdx);
         });
-
-        state.roomRef.child('answer').on('value', (snap) => {
+        state.roomRef.child('answer').on('value', snap => {
             const val = snap.val();
-            if (val && window.handleRemoteAnswer) window.handleRemoteAnswer(val);
+            if (val && val.roundId === state.roundId) handleRemoteAnswer(val);
         });
-
-        state.roomRef.child('vocalAnswer').on('value', (snap) => {
+        state.roomRef.child('vocalAnswer').on('value', snap => {
             const val = snap.val();
-            if (val && window.handleRemoteVocal) window.handleRemoteVocal(val);
+            if (val && val.roundId === state.roundId) handleRemoteVocal(val);
         });
-
-        state.roomRef.child('activeJoker').on('value', (snap) => {
-            const val = snap.val();
-            if (val !== undefined) state.activeJoker = val;
-        });
-    }
-
-    // Auto-open the Team configuration modal directly after creating the room
-    const modalTeams = document.getElementById('modal-teams');
-    if (modalTeams) modalTeams.classList.add('active');
+        state.roomRef.child('activeJoker').on('value', snap => { state.activeJoker = snap.val(); });
+        syncHostTeams();
+        modalTeams.classList.add('active');
+    } catch (error) {
+        reportConnectionError(error);
+    } finally { btnRoleHost.disabled = false; }
 });
 
 logDebug('Script initialized (v2026_v55.0)');
 
 // Prevent iOS bounce on non-scrollable containers
 document.addEventListener('touchmove', function (e) {
-    if (!e.target.closest('#screen-themes') && !e.target.closest('#screen-role')) {
+    if (!e.target.closest('.screen')) {
         e.preventDefault();
     }
 }, { passive: false });
