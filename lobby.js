@@ -228,8 +228,14 @@ async function fetchTeams(code) {
                 selectTeamJoin.innerHTML = '<option value="">Salon introuvable ou expiré</option>';
                 btnJoinRoom.disabled = true;
             }
-        }, reportConnectionError);
-    } catch (error) { reportConnectionError(error); }
+        }, error => { showTeamsError(error); });
+    } catch (error) { showTeamsError(error); }
+}
+function showTeamsError(error) {
+    reportConnectionError(error);
+    const code = error?.code || error?.message || '';
+    selectTeamJoin.innerHTML = '<option value="">Connexion à Firebase impossible' + (code ? ' (' + String(code).replace(/[<>&"]/g, '').slice(0, 60) + ')' : '') + '. Retapez le code pour réessayer.</option>';
+    btnJoinRoom.disabled = true;
 }
 inputRoomCode.maxLength = 6;
 inputRoomCode.placeholder = 'CODE À 6 CARACTÈRES';

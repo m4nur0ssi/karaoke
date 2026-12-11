@@ -4,7 +4,9 @@ let authPromise;
 function ensureQuizAuth() {
     if (!checkFirebase().ok || !firebase.auth) return Promise.reject(new Error('Firebase indisponible. Le mode solo reste accessible.'));
     if (firebase.auth().currentUser) return Promise.resolve(firebase.auth().currentUser);
+    // Safari peut refuser le stockage (cookies bloqués, navigation privée) : on retombe alors sur une session en mémoire.
     if (!authPromise) authPromise = firebase.auth().setPersistence(firebase.auth.Auth.Persistence.SESSION)
+        .catch(() => firebase.auth().setPersistence(firebase.auth.Auth.Persistence.NONE))
         .then(() => firebase.auth().signInAnonymously()).then(result => { state.connectionError = null; return result.user; })
         .finally(() => { authPromise = null; });
     return authPromise;
