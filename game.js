@@ -137,6 +137,16 @@ async function fetchPreviewFromNetwork(artist, title, theme, brand) {
         return a.includes(shortB) || b.includes(a.substring(0, Math.max(4, Math.floor(a.length * 0.6))));
     }
 
+    // Le titre renvoyé doit correspondre au titre attendu (sinon autre morceau du même artiste)
+    function titleMatches(resultTitle, expectedTitle) {
+        if (!expectedTitle || !resultTitle) return true;
+        const norm = (v) => v.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+            .replace(/[\(\[].*?[\)\]]/g, '').replace(/\s[-–].*$/, '').replace(/[^a-z0-9]/g, '');
+        const a = norm(resultTitle), b = norm(expectedTitle);
+        if (!a || !b) return true;
+        return a === b || a.includes(b) || (a.length >= 4 && b.includes(a));
+    }
+
     try {
         let queryStr = `${artist} ${title}`;
         if (artist === "Générique" || artist === "Soundtrack" || artist === "Mark Snow" || artist === "The Rembrandts") queryStr = brand ? `${brand} ${title}` : title;
@@ -165,7 +175,7 @@ async function fetchPreviewFromNetwork(artist, title, theme, brand) {
             let matched = null;
 
             for (const r of data.results) {
-                if (isNonArtistTheme || artistMatches(r.artistName, artist)) {
+                if (isNonArtistTheme || (artistMatches(r.artistName, artist) && titleMatches(r.trackName, title))) {
                     if (r.previewUrl) {
                         matched = r;
                         break;
@@ -254,7 +264,7 @@ async function fetchPreviewFromNetwork(artist, title, theme, brand) {
             if (dzData.data && dzData.data.length > 0) {
                 const isNonArtistTheme = ['series', 'clubdorothee', 'disney', 'cartoons', 'movies'].includes(theme);
                 for (const dz of dzData.data) {
-                    if (dz.preview && (isNonArtistTheme || artistMatches(dz.artist.name, artist))) {
+                    if (dz.preview && (isNonArtistTheme || (artistMatches(dz.artist.name, artist) && titleMatches(dz.title, title)))) {
                         return { audio: dz.preview, cover: dz.album.cover_xl };
                     }
                 }
@@ -269,7 +279,7 @@ async function fetchPreviewFromNetwork(artist, title, theme, brand) {
     return null;
 }
 
-const previewCacheKey = 'quiz-preview-cache-v1';
+const previewCacheKey = 'quiz-preview-cache-v2';
 let previewCache = {};
 try { previewCache = JSON.parse(localStorage.getItem(previewCacheKey) || '{}') || {}; } catch {}
 const previewKey = (artist, title, theme, brand) => JSON.stringify([artist, title, theme, brand || '']);
