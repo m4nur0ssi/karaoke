@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="fr"><head><meta charset="utf-8"><title>Vérification des extraits</title>
+<style>body{font:14px system-ui;background:#111;color:#eee;padding:16px}td{padding:2px 8px;border-bottom:1px solid #333}.ko{color:#ff6b6b}.ok{color:#4ade80}.warn{color:#ffd166}</style>
+</head><body>
+<h2>Vérification des extraits audio (code réel de game.js)</h2>
+<p>Thèmes : <input id="themes" value="raphaly" size="60"> <button id="go">Lancer</button> <span id="status"></span></p>
+<table id="t"></table>
+<script src="../songs-data.js"></script>
+<script>
+// Charge la logique de recherche directement depuis game.js, pour tester le vrai code.
+window.results = [];
+(async () => {
+  const src = await (await fetch('../game.js?t=' + Date.now())).text();
+  const a = src.indexOf('// --- Correspondance stricte');
+  const b = src.indexOf('const previewCacheKey');
+  const bf = src.slice(src.indexOf('async function boundedFetch'), src.indexOf('async function fetchPreview(artist'));
+  (0, eval)(src.slice(a, b) + '\n' + bf + '\nwindow.fetchPreviewFromNetwork = fetchPreviewFromNetwork;');
+  document.getElementById('status').textContent = 'prêt';
+  const q = new URLSearchParams(location.search).get('themes');
+  if (q) { document.getElementById('themes').value = q.replace(/,/g, ' '); document.getElementById('go').click(); }
+})();
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+document.getElementById('go').onclick = async () => {
+  const themes = document.getElementById('themes').value.split(/[\s,]+/).filter(Boolean);
+  const t = document.getElementById('t');
+  for (const theme of themes) {
+    for (const s of SONG_DATABASE[theme] || []) {
+      let r = null, err = '';
+      try { r = await fetchPreviewFromNetwork(s.artist, s.title, theme, s.brand, s.aliases || []); } catch (e) { err = String(e); }
+      const row = { theme, artist: s.artist, title: s.title, ok: !!r, source: r?.source, matchedTitle: r?.matchedTitle, matchedArtist: r?.matchedArtist, err };
+      window.results.push(row);
+      t.insertAdjacentHTML('beforeend', `<tr><td>${theme}</td><td>${s.artist} – ${s.title}</td><td class="${r ? 'ok' : 'ko'}">${r ? r.source + ' : ' + r.matchedArtist + ' – ' + r.matchedTitle : 'AUCUN EXTRAIT ' + err}</td></tr>`);
+      document.getElementById('status').textContent = `${window.results.filter(x => x.ok).length}/${window.results.length} trouvés`;
+      await sleep(1200);
+    }
+  }
+  document.getElementById('status').textContent += ' — terminé';
+  window.done = true;
+};
+</script></body></html>

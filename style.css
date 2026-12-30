@@ -3456,3 +3456,30 @@ body:has(#player-game:not(.hidden)) .preflight { display: none !important; }
   #player-game .player-choices .choice-btn { min-height: 72px; padding: 10px 8px !important; font-size: clamp(.95rem, 4.3vw, 1.15rem) !important; line-height: 1.15; white-space: normal; overflow-wrap: anywhere; margin: 0 !important; }
   #player-game .huge-buzz-btn:not(.mini-buzz) { width: min(230px, 60vw, 32vh) !important; height: min(230px, 60vw, 32vh) !important; }
 }
+
+/* Manche paroles (paroles à trous sur l'écran de révélation) */
+.lyrics-bonus {
+    width: min(900px, 92vw);
+    background: rgba(255, 255, 255, 0.05);
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    border-radius: 20px;
+    padding: 22px 28px;
+    text-align: center;
+    animation: fadeIn 0.4s ease-out;
+}
+.lyr-head { display: flex; justify-content: center; align-items: center; gap: 14px; margin-bottom: 12px; }
+.lyr-badge { background: var(--secondary, #ff3d8b); color: #fff; font-weight: 800; letter-spacing: 0.08em; font-size: 0.8rem; padding: 5px 12px; border-radius: 999px; }
+.lyr-count { opacity: 0.75; font-size: 0.95rem; }
+.lyr-line { font-size: clamp(1.05rem, 2.4vw, 1.6rem); line-height: 1.45; margin: 6px 0; color: rgba(255, 255, 255, 0.85); }
+.lyr-target { color: #fff; font-weight: 700; }
+.lyr-gap { display: inline-block; height: 0.2em; vertical-align: baseline; border-bottom: 3px solid var(--secondary, #ff3d8b); margin: 0 0.15em; }
+.lyr-answer { color: #4ade80; }
+.lyr-bar { height: 6px; background: rgba(255, 255, 255, 0.1); border-radius: 3px; overflow: hidden; margin-top: 14px; }
+.lyr-bar i { display: block; height: 100%; width: 100%; background: var(--secondary, #ff3d8b); }
+@media (max-height: 700px) { .reveal-content-container { gap: 18px; } .lyrics-bonus { padding: 14px 18px; } }
+/* Écran de révélation plus compact quand la manche paroles est affichée */
+#reveal-card.with-lyrics .reveal-content-container { gap: 14px; }
+#reveal-card.with-lyrics .bravo-container { height: 60px; margin-bottom: 0; }
+#reveal-card.with-lyrics .mini-cover { width: min(190px, 22vh) !important; height: min(190px, 22vh) !important; border-radius: 28px !important; }
+#reveal-card.with-lyrics .reveal-content { gap: 28px; }
+#reveal-card.with-lyrics #btn-next { margin-top: 6px !important; padding: 14px 48px !important; }

@@ -16,7 +16,8 @@ function startAutoNextCountdown() {
     if (autoNextTimeout) clearTimeout(autoNextTimeout);
     if (autoNextInterval) clearInterval(autoNextInterval);
 
-    let timeLeft = 5;
+    // Si la manche paroles est en cours, on attend qu'elle se termine (réponse comprise)
+    let timeLeft = Math.max(5, Math.ceil((window.LyricsBonus?.remainingMs() || 0) / 1000) + 1);
     const originalText = "SUIVANT";
     btnNext.innerText = `${originalText} (${timeLeft}s)`;
 
@@ -38,7 +39,7 @@ function startAutoNextCountdown() {
             console.log("Auto-chaining to next song...");
             nextSong();
         }
-    }, 5100);
+    }, timeLeft * 1000 + 100);
 }
 
 // Game Logic
@@ -118,70 +119,112 @@ audioPlayer.addEventListener('playing', () => {
 });
 
 
-async function fetchPreviewFromNetwork(artist, title, theme, brand) {
-    let controller = null;
-    let timeoutId = null;
+// --- Correspondance stricte entre le titre demandé et l'extrait trouvé ---
+const NON_ARTIST_THEMES = ['series', 'clubdorothee', 'disney', 'cartoons', 'movies'];
+// Le « - suffixe » n'est ignoré que s'il s'agit d'une mention technique (« - Remastered 2011 », « - From "Titanic" »…)
+const TECH_SUFFIX_RE = /\s[-–—]\s(?=[^-–—]*\b(remaster|version|edit|mix|mono|stereo|from|bande originale|soundtrack|g[ée]n[ée]rique|extrait|single|radio|live)\w*)[^]*$/i;
+const normMatch = (v) => String(v || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+    .replace(/[\(\[].*?[\)\]]/g, ' ').replace(TECH_SUFFIX_RE, '').replace(/\b(?:part|partie|pt)\b\.?/g, 'pt').replace(/&/g, ' and ')
+    .replace(/[^a-z0-9]/g, '');
+const mainArtistName = (v) => String(v || '').split(/\s+(?:ft\.?|feat\.?|featuring|x|avec|with)\s+|\s*[&,\/+]\s*/i)[0];
+// Versions à refuser si le titre demandé ne les mentionne pas
+const VARIANT_RE = /\b(instrumental|karaok[eé]|remix|rmx|live|acoustic|acoustique|unplugged|cover|reprise|playback|a cappella|acapella|slowed|sped up|nightcore|edit radio|version (?:longue|courte|pour|piano)|piano|berceuse|lullaby|medley|8d)\b/i;
+function isUnwantedVariant(resultTitle, expectedTitle) {
+    const r = String(resultTitle || '').toLowerCase();
+    const m = r.match(VARIANT_RE);
+    return !!m && !String(expectedTitle || '').toLowerCase().includes(m[1]);
+}
+function titleMatchesStrict(resultTitle, expectedTitle) {
+    if (isUnwantedVariant(resultTitle, expectedTitle)) return false;
+    const a = normMatch(resultTitle), b = normMatch(expectedTitle);
+    return !!a && !!b && a === b;
+}
+function artistMatchesStrict(resultArtist, expectedArtist, aliases = []) {
+    const res = normMatch(resultArtist);
+    const resMain = normMatch(mainArtistName(resultArtist));
+    return [expectedArtist, ...aliases].some(name => {
+        const exp = normMatch(mainArtistName(name));
+        if (!exp || !res) return false;
+        // Égalité de l'artiste principal, ou artiste attendu présent dans la liste des interprètes
+        return resMain === exp || (exp.length >= 3 && res.includes(exp)) || (resMain.length >= 4 && exp.includes(resMain) && exp.startsWith(resMain));
+    });
+}
+function brandMatches(item, brand) {
+    const b = normMatch(brand);
+    if (!b) return false;
+    // On regarde l'album (bande originale), pas le titre du morceau : « (La Reine des neiges) (version piano) » ne compte pas
+    return [item.collectionName, item.albumTitle].filter(Boolean)
+        .some(n => normMatch(n.replace(/[\(\)\[\]]/g, ' ')).includes(b));
+}
+// Deezer n'autorise pas fetch() depuis le navigateur (CORS) : on passe par JSONP.
+function deezerSearch(q) {
+    return new Promise(resolve => {
+        const cb = '__dz' + Math.random().toString(36).slice(2);
+        const script = document.createElement('script');
+        const done = (data) => { clearTimeout(timer); delete window[cb]; script.remove(); resolve(data && data.data ? data.data : []); };
+        const timer = setTimeout(() => done(null), 4500);
+        window[cb] = done;
+        script.onerror = () => done(null);
+        script.src = `https://api.deezer.com/search?q=${encodeURIComponent(q)}&limit=15&output=jsonp&callback=${cb}`;
+        document.head.appendChild(script);
+    });
+}
 
-    if (window.AbortController) {
-        controller = new AbortController();
-        timeoutId = setTimeout(() => controller.abort(), 4000);
-    }
+async function fetchPreviewFromNetwork(artist, title, theme, brand, aliases = []) {
+    const isNonArtistTheme = NON_ARTIST_THEMES.includes(theme);
+    // Thèmes « artiste » : titre ET artiste doivent correspondre exactement.
+    // Séries/films/Club Dorothée : titre exact ET bon interprète (pas de reprise).
+    // Disney : titre exact, bon interprète ou album du bon film (doublages crédités différemment).
+    // score : 0 = refusé, 1 = bon titre issu de l'album du bon film/dessin animé, 2 = bon titre + bon artiste
+    const genericArtist = /^(g[ée]n[ée]rique|soundtrack|various artists?|inconnu)$/i.test(String(artist || '').trim());
+    const genericTitle = /\b(theme|title|titles|g[ée]n[ée]rique|opening|ouverture|main)\b/i.test(title);
+    const score = (trackName, artistName, item) => {
+        if (isUnwantedVariant(trackName, title)) return 0;
+        const titleOk = titleMatchesStrict(trackName, title);
+        const artistOk = artistMatchesStrict(artistName, artist, aliases);
+        if (!isNonArtistTheme) return titleOk && artistOk ? 2 : 0;
+        const fromBrand = !!brand && brandMatches(item, brand);
+        // Titre générique (« Main Theme ») : le film/la série doit apparaître dans l'album ou le titre complet
+        const brandAnywhere = fromBrand || (!!brand && normMatch(String(trackName || '').replace(/[\(\)\[\]]/g, ' ')).includes(normMatch(brand)));
+        if (genericTitle && !brandAnywhere) return 0;
+        if (titleOk && artistOk) return 2;
+        // Artiste « Générique » : le morceau doit venir de l'album du bon film / de la bonne série
+        if (titleOk && genericArtist && fromBrand) return 1;
+        // Disney : les voix françaises sont créditées différemment selon les catalogues,
+        // on accepte le bon titre s'il vient de l'album du bon film. Ailleurs : bon interprète obligatoire.
+        if (theme === 'disney' && titleOk && fromBrand) return 1;
+        if (genericTitle && brandAnywhere && (artistOk || genericArtist)) return 1;
+        return 0;
+    };
+    const pickBest = (items, nameOf, artistOf) => {
+        let best = null, bestScore = 0;
+        for (const it of items) {
+            const sc = score(nameOf(it), artistOf(it), it);
+            if (sc > bestScore) { best = it; bestScore = sc; if (sc === 2) break; }
+        }
+        return best;
+    };
 
-    // Helper: does the iTunes/Deezer result artist match our expected artist?
-    function artistMatches(resultArtist, expectedArtist) {
-        if (!expectedArtist || !resultArtist) return true; // générique, on accepte
-        const a = resultArtist.toLowerCase().replace(/[^a-z0-9]/g, '');
-        const b = expectedArtist.toLowerCase().replace(/[^a-z0-9]/g, '');
-        // Accept if result artist contains at least 4 chars of expected artist
-        const shortB = b.substring(0, Math.max(4, Math.floor(b.length * 0.6)));
-        return a.includes(shortB) || b.includes(a.substring(0, Math.max(4, Math.floor(a.length * 0.6))));
-    }
-
-    // Le titre renvoyé doit correspondre au titre attendu (sinon autre morceau du même artiste)
-    function titleMatches(resultTitle, expectedTitle) {
-        if (!expectedTitle || !resultTitle) return true;
-        const norm = (v) => v.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '')
-            .replace(/[\(\[].*?[\)\]]/g, '').replace(/\s[-–].*$/, '').replace(/[^a-z0-9]/g, '');
-        const a = norm(resultTitle), b = norm(expectedTitle);
-        if (!a || !b) return true;
-        return a === b || a.includes(b) || (a.length >= 4 && b.includes(a));
-    }
+    let queryStr = `${artist} ${title}`;
+    if (artist === "Générique" || artist === "Soundtrack" || artist === "Mark Snow" || artist === "The Rembrandts") queryStr = brand ? `${brand} ${title}` : title;
+    if (theme === 'clubdorothee') queryStr += " French";
+    if (theme === 'disney') queryStr += " French Disney";
+    if (brand && theme === 'series') queryStr = `${brand} theme TV`;
+    const query = queryStr.replace(/['"]/g, "");
 
     try {
-        let queryStr = `${artist} ${title}`;
-        if (artist === "Générique" || artist === "Soundtrack" || artist === "Mark Snow" || artist === "The Rembrandts") queryStr = brand ? `${brand} ${title}` : title;
-        if (theme === 'clubdorothee') queryStr += " French";
-        if (theme === 'disney') queryStr += " French Disney";
-        if (brand && theme === 'series') queryStr = `${brand} theme TV`;
-        const query = queryStr.replace(/['"]/g, "");
-
-        const response = await boundedFetch(`https://itunes.apple.com/search?term=${encodeURIComponent(query)}&entity=song&limit=5&country=FR`, {
-            signal: controller ? controller.signal : undefined
-        });
-
-        if (timeoutId) clearTimeout(timeoutId);
-        let data = await response.json();
-
-        // Fallback for Movies if first search yields nothing
-        if ((!data.results || data.results.length === 0) && theme === 'movies' && brand) {
-            const fallbackQuery = `${brand} soundtrack`.replace(/['"]/g, "");
-            const fbRes = await boundedFetch(`https://itunes.apple.com/search?term=${encodeURIComponent(fallbackQuery)}&entity=song&limit=5&country=FR`);
-            data = await fbRes.json();
+        const itunesQueries = [...new Set([`${artist} ${title}`, `${mainArtistName(artist)} ${title}`, query].map(q => q.replace(/['"]/g, '')))];
+        itunesQueries.push((isNonArtistTheme && brand ? `${title} ${brand}` : title).replace(/['"]/g, ''));
+        if (theme === 'movies' && brand) itunesQueries.push(`${brand} soundtrack`);
+        let matched = null;
+        for (const q of itunesQueries) {
+            const response = await boundedFetch(`https://itunes.apple.com/search?term=${encodeURIComponent(q)}&entity=song&limit=25&country=FR`);
+            const data = await response.json();
+            const results = (data.results || []).filter(r => r.previewUrl);
+            // Bon titre + bon artiste en priorité, puis bon titre issu de l'album du bon film
+            matched = pickBest(results, r => r.trackName, r => r.artistName);
+            if (matched) break;
         }
-
-        // Check iTunes results — find one where the artist actually matches
-        if (data.results && data.results.length > 0) {
-            const isNonArtistTheme = ['series', 'clubdorothee', 'disney', 'cartoons', 'movies'].includes(theme);
-            let matched = null;
-
-            for (const r of data.results) {
-                if (isNonArtistTheme || (artistMatches(r.artistName, artist) && titleMatches(r.trackName, title))) {
-                    if (r.previewUrl) {
-                        matched = r;
-                        break;
-                    }
-                }
-            }
 
             if (matched) {
                 let coverUrl = matched.artworkUrl100.replace('100x100bb', '1000x1000bb');
@@ -252,34 +295,26 @@ async function fetchPreviewFromNetwork(artist, title, theme, brand) {
                     } catch (e) { }
                 }
 
-                return { audio: audioUrl, cover: coverUrl };
+                return { audio: audioUrl, cover: coverUrl, matchedTitle: matched.trackName, matchedArtist: matched.artistName, source: 'itunes' };
             }
-            // No matched iTunes result — fall through to Deezer
-        }
-
-        // Fallback Deezer — with artist validation
-        try {
-            const dzRes = await boundedFetch(`https://api.deezer.com/search?q=${encodeURIComponent(query)}&limit=5`);
-            const dzData = await dzRes.json();
-            if (dzData.data && dzData.data.length > 0) {
-                const isNonArtistTheme = ['series', 'clubdorothee', 'disney', 'cartoons', 'movies'].includes(theme);
-                for (const dz of dzData.data) {
-                    if (dz.preview && (isNonArtistTheme || (artistMatches(dz.artist.name, artist) && titleMatches(dz.title, title)))) {
-                        return { audio: dz.preview, cover: dz.album.cover_xl };
-                    }
-                }
-            }
-        } catch (e) { }
-
     } catch (e) {
-        console.error("Erreur iTunes API:", e);
-    } finally {
-        if (timeoutId) clearTimeout(timeoutId);
+        console.warn("iTunes indisponible pour", artist, title, e);
     }
+
+    // Deezer : recherche précise artiste + titre, puis recherche libre
+    try {
+        const dzQueries = [...new Set([`artist:"${mainArtistName(artist)}" track:"${title}"`, `${mainArtistName(artist)} ${title}`, query, ...(isNonArtistTheme ? [title] : [])])];
+        for (const q of dzQueries) {
+            const items = await deezerSearch(q);
+            const withPreview = items.filter(dz => dz.preview).map(dz => ({ ...dz, albumTitle: dz.album?.title }));
+            const best = pickBest(withPreview, dz => dz.title, dz => dz.artist?.name);
+            if (best) return { audio: best.preview, cover: best.album?.cover_xl || '', matchedTitle: best.title, matchedArtist: best.artist?.name, source: 'deezer' };
+        }
+    } catch (e) { }
     return null;
 }
 
-const previewCacheKey = 'quiz-preview-cache-v2';
+const previewCacheKey = 'quiz-preview-cache-v3';
 let previewCache = {};
 try { previewCache = JSON.parse(localStorage.getItem(previewCacheKey) || '{}') || {}; } catch {}
 const previewKey = (artist, title, theme, brand) => JSON.stringify([artist, title, theme, brand || '']);
@@ -296,11 +331,11 @@ async function boundedFetch(url, options = {}) {
         return { json: async () => data };
     } finally { clearTimeout(timer); options.signal?.removeEventListener('abort', abort); }
 }
-async function fetchPreview(artist, title, theme, brand) {
+async function fetchPreview(artist, title, theme, brand, aliases = []) {
     const key = previewKey(artist, title, theme, brand);
     const cached = previewCache[key];
     if (cached && Date.now() - cached.savedAt < 7 * 86400000 && cached.audio?.startsWith('https://')) return cached;
-    const result = await fetchPreviewFromNetwork(artist, title, theme, brand);
+    const result = await fetchPreviewFromNetwork(artist, title, theme, brand, aliases);
     if (result) {
         previewCache[key] = { ...result, savedAt: Date.now() };
         try { localStorage.setItem(previewCacheKey, JSON.stringify(previewCache)); } catch {}
@@ -332,8 +367,8 @@ async function prepareThemeAudio(theme, generation) {
     await Promise.all([0, 1].map(async () => {
         while (candidates.length && ready.length < 15 && generation === state.sessionGeneration) {
             const song = candidates.pop();
-            const result = await fetchPreview(song.artist, song.title, song.sourceTheme, song.brand);
-            if (result && await checkAudioUrl(result.audio)) ready.push(song);
+            const result = await fetchPreview(song.artist, song.title, song.sourceTheme, song.brand, song.aliases || []);
+            if (result && await checkAudioUrl(result.audio)) { ready.push(song); window.LyricsBonus?.prefetch(song); }
             else delete previewCache[previewKey(song.artist, song.title, song.sourceTheme, song.brand)];
             checked++;
             if (generation === state.sessionGeneration) status.textContent = `${checked} extraits vérifiés · ${Math.min(15, ready.length)} prêts`;
@@ -349,6 +384,7 @@ async function nextSong() {
     const roundId = state.roundId;
     state.answerPending = false;
     lastBuzzedTeam = null;
+    window.LyricsBonus?.hide();
     hideHostReview();
     stopVoiceRecognition();
     // Check if game is over
@@ -516,7 +552,8 @@ async function nextSong() {
 
             let searchArtist = state.currentSong.artist;
             if (searchArtist === "Générique" || searchArtist === "Soundtrack") searchArtist = "";
-            result = await fetchPreview(state.currentSong.artist, state.currentSong.title, activeTheme, state.currentSong.brand);
+            result = await fetchPreview(state.currentSong.artist, state.currentSong.title, activeTheme, state.currentSong.brand, state.currentSong.aliases || []);
+            window.LyricsBonus?.prefetch(state.currentSong);
             if (state.roundId !== roundId || state.screen !== 'game') return;
 
             if (!result || !result.audio) {
@@ -925,6 +962,7 @@ function victory(keepPlaying = false) {
     }
 
     revealCard.classList.remove('hidden');
+    window.LyricsBonus?.show(state.currentSong);
     hintsEl.classList.add('hidden');
     countdownEl.classList.add('hidden');
 

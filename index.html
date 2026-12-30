@@ -26,7 +26,7 @@
         }
     </style>
     <title>Musical Quiz 2026</title>
-    <link rel="stylesheet" href="style.css?v=2026_v58.5">
+    <link rel="stylesheet" href="style.css?v=2026_v58.7">
     <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;600;800&display=swap" rel="stylesheet">
 </head>
 
@@ -119,6 +119,7 @@
         <section id="screen-themes" class="screen">
             <h2 class="section-title">Choisissez un Thème</h2>
             <label class="preparation-option"><input id="check-prepare-audio" type="checkbox" checked> Vérifier les extraits avant la partie (15 titres maximum)</label>
+            <label class="preparation-option"><input id="check-lyrics-bonus" type="checkbox" checked> Manche paroles à trous après chaque réponse</label>
             <p id="preparation-status" role="status"></p>
             <div class="themes-grid">
                 <div class="theme-card" data-theme="8090">
@@ -243,6 +244,7 @@
                                     <p id="reveal-title">Titre</p>
                                 </div>
                             </div>
+                            <div id="lyrics-bonus" class="lyrics-bonus hidden" aria-live="polite"></div>
                             <div id="validation-controls" class="validation-controls">
                                 <button id="btn-wrong" class="val-btn wrong">Mauvaise Réponse</button>
                                 <button id="btn-correct" class="val-btn correct">Bonne Réponse</button>
@@ -460,15 +462,16 @@
 
     <div id="version-tag"
         style="position: fixed; bottom: 5px; right: 5px; font-size: 8px; opacity: 0.3; color: white; pointer-events: none;">
-        v58.5</div>
+        v58.7</div>
 
-    <script src="quiz-config.js?v=2026_v58.5" onerror="window.__cfgFail=true"></script>
-    <script src="songs-data.js?v=2026_v58.5"></script>
-    <script src="quiz-utils.js?v=2026_v58.5"></script>
-    <script src="script.js?v=2026_v58.5"></script>
-    <script src="reliability.js?v=2026_v58.5"></script>
-    <script src="lobby.js?v=2026_v58.5"></script>
-    <script src="game.js?v=2026_v58.5"></script>
+    <script src="quiz-config.js?v=2026_v58.7" onerror="window.__cfgFail=true"></script>
+    <script src="songs-data.js?v=2026_v58.7"></script>
+    <script src="quiz-utils.js?v=2026_v58.7"></script>
+    <script src="script.js?v=2026_v58.7"></script>
+    <script src="reliability.js?v=2026_v58.7"></script>
+    <script src="lobby.js?v=2026_v58.7"></script>
+    <script src="lyrics.js?v=2026_v58.7"></script>
+    <script src="game.js?v=2026_v58.7"></script>
 </body>
 
 </html>
