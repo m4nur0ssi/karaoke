@@ -5,7 +5,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const os = require('node:os');
 const PUBLIC_FILES = new Set(['index.html', 'style.css', 'quiz-config.js', 'songs-data.js',
-    'script.js', 'lobby.js', 'game.js', 'quiz-utils.js', 'reliability.js', 'apple-touch-icon.png']);
+    'script.js', 'lobby.js', 'game.js', 'lyrics.js', 'quiz-utils.js', 'reliability.js', 'apple-touch-icon.png']);
 const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8',
     '.css': 'text/css; charset=utf-8', '.png': 'image/png', '.jpg': 'image/jpeg',
     '.jpeg': 'image/jpeg', '.webp': 'image/webp', '.svg': 'image/svg+xml', '.ico': 'image/x-icon',
