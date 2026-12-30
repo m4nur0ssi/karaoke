@@ -3483,3 +3483,23 @@ body:has(#player-game:not(.hidden)) .preflight { display: none !important; }
 #reveal-card.with-lyrics .mini-cover { width: min(190px, 22vh) !important; height: min(190px, 22vh) !important; border-radius: 28px !important; }
 #reveal-card.with-lyrics .reveal-content { gap: 28px; }
 #reveal-card.with-lyrics #btn-next { margin-top: 6px !important; padding: 14px 48px !important; }
+
+/* --- Sélecteur « Que cherche-t-on ? » --- */
+.kind-toggle { display: flex; gap: 10px; justify-content: center; margin: 4px auto 14px; flex-wrap: wrap; }
+.kind-btn { font: inherit; font-weight: 700; padding: 10px 18px; border-radius: 999px; border: 2px solid rgba(255,255,255,0.18); background: rgba(255,255,255,0.05); color: #fff; cursor: pointer; }
+.kind-btn.active { background: var(--secondary, #ff3d8b); border-color: var(--secondary, #ff3d8b); box-shadow: 0 0 18px rgba(255,61,139,0.45); }
+
+/* --- Mode « Trouver les paroles » pendant l'extrait --- */
+.lyrics-play { margin: 8px auto 0; }
+#hints.lyrics-hints .hint-btn { white-space: normal; line-height: 1.25; font-size: clamp(0.85rem, 1.9vw, 1.1rem); padding: 12px 14px; text-transform: none; min-height: 64px; }
+.player-lyrics { width: 100%; padding: 10px 12px; margin-bottom: 8px; }
+.player-lyrics .lyr-line { font-size: 0.95rem; margin: 3px 0; }
+.player-lyrics .lyr-head { margin-bottom: 6px; }
+.player-choices.lyrics-choices .choice-btn { white-space: normal; line-height: 1.2; font-size: 0.88rem; padding: 10px 12px; text-transform: none; }
+/* Écran de jeu en mode « Trouver les paroles » : chrono réduit pour laisser la place aux paroles */
+#screen-game.lyrics-on .visualizer { display: none !important; }
+#screen-game.lyrics-on #countdown { font-size: 3.4rem !important; line-height: 1; margin: 0; }
+#screen-game.lyrics-on .now-playing { height: auto; min-height: 0; gap: 6px; padding: 12px 0 14px; border-radius: 28px; }
+#screen-game.lyrics-on .lyrics-play { width: min(900px, 94vw); margin: 4px auto; position: relative; z-index: 2; }
+#screen-game.lyrics-on .lyrics-play .lyr-line { font-size: clamp(0.95rem, 2.1vw, 1.35rem); margin: 4px 0; }
+#screen-game.lyrics-on .lyrics-play .lyr-head { margin-bottom: 6px; }

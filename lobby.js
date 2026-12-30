@@ -465,6 +465,22 @@ window.updatePlayerInterface = (roomData) => {
 
     if (roomData.mode) state.gameMode = roomData.mode;
 
+    // Mode « Trouver les paroles » : les 3 lignes + la ligne à trous s'affichent aussi sur le téléphone
+    const playerLyrics = document.getElementById('player-lyrics');
+    if (playerLyrics) {
+        const lyr = roomData.lyrics;
+        const showLyrics = !!(lyr && lyr.lines && ['playing', 'loading', 'buzzed', 'feedback'].includes(roomData.status));
+        if (showLyrics) {
+            const esc = (t) => QuizUtils.escapeHTML(t);
+            const gaps = Array.from({ length: lyr.n || 0 }, () => '<span class="lyr-gap" style="min-width:1.4em"></span>').join(' ');
+            playerLyrics.innerHTML = `<div class="lyr-head"><span class="lyr-badge">TROUVEZ LES PAROLES</span></div>` +
+                lyr.lines.map(l => `<div class="lyr-line">${esc(l)}</div>`).join('') +
+                `<div class="lyr-line lyr-target">${esc(lyr.first)} ${gaps} ${esc(lyr.last)}</div>`;
+        }
+        playerLyrics.classList.toggle('hidden', !showLyrics);
+        document.getElementById('player-choices')?.classList.toggle('lyrics-choices', showLyrics);
+    }
+
     // UI Elements
     const waitingMsg = document.getElementById('waiting-msg');
     const btnPlayerBuzz = document.getElementById('btn-player-buzz');

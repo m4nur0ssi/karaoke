@@ -16,8 +16,7 @@ function startAutoNextCountdown() {
     if (autoNextTimeout) clearTimeout(autoNextTimeout);
     if (autoNextInterval) clearInterval(autoNextInterval);
 
-    // Si la manche paroles est en cours, on attend qu'elle se termine (réponse comprise)
-    let timeLeft = Math.max(5, Math.ceil((window.LyricsBonus?.remainingMs() || 0) / 1000) + 1);
+    let timeLeft = 5;
     const originalText = "SUIVANT";
     btnNext.innerText = `${originalText} (${timeLeft}s)`;
 
@@ -39,7 +38,7 @@ function startAutoNextCountdown() {
             console.log("Auto-chaining to next song...");
             nextSong();
         }
-    }, timeLeft * 1000 + 100);
+    }, 5100);
 }
 
 // Game Logic
@@ -359,24 +358,27 @@ async function prepareThemeAudio(theme, generation) {
     const pool = theme === 'random' ? Object.entries(state.songs).filter(([key]) => key !== 'random')
         .flatMap(([key, songs]) => songs.map(song => ({ ...song, sourceTheme: key }))) :
         (state.songs[theme] || []).map(song => ({ ...song, sourceTheme: theme }));
-    const candidates = shuffle(pool).slice(0, 20);
-    status.textContent = 'Vérification des extraits en cours…';
+    const lyricsKind = !!window.LyricsMode?.isLyrics();
+    const wanted = lyricsKind ? 10 : 15; // le mode paroles écarte les chansons sans paroles vérifiées
+    const candidates = shuffle(pool).slice(0, lyricsKind ? 40 : 20);
+    status.textContent = lyricsKind ? 'Recherche des extraits et des paroles…' : 'Vérification des extraits en cours…';
     const ready = [];
     let checked = 0;
     // Two workers limit API pressure while warming and validating the playlist.
     await Promise.all([0, 1].map(async () => {
-        while (candidates.length && ready.length < 15 && generation === state.sessionGeneration) {
+        while (candidates.length && ready.length < wanted && generation === state.sessionGeneration) {
             const song = candidates.pop();
             const result = await fetchPreview(song.artist, song.title, song.sourceTheme, song.brand, song.aliases || []);
-            if (result && await checkAudioUrl(result.audio)) { ready.push(song); window.LyricsBonus?.prefetch(song); }
+            // Mode « paroles » : on ne garde que les chansons dont les paroles vérifiées existent
+            if (result && await checkAudioUrl(result.audio) && (!lyricsKind || await window.LyricsMode.puzzleQueued(song))) ready.push(song);
             else delete previewCache[previewKey(song.artist, song.title, song.sourceTheme, song.brand)];
             checked++;
-            if (generation === state.sessionGeneration) status.textContent = `${checked} extraits vérifiés · ${Math.min(15, ready.length)} prêts`;
+            if (generation === state.sessionGeneration) status.textContent = `${checked} extraits vérifiés · ${Math.min(wanted, ready.length)} prêts`;
         }
     }));
     if (generation !== state.sessionGeneration) return;
-    state.preparedSongs = ready.slice(0, 15);
-    status.textContent = ready.length ? `${state.preparedSongs.length} extraits prêts.` : 'Aucun extrait accessible. Vérifiez Internet, puis choisissez à nouveau le thème.';
+    state.preparedSongs = ready.slice(0, wanted);
+    status.textContent = ready.length ? `${state.preparedSongs.length} extraits prêts.` : (lyricsKind ? 'Aucune chanson avec paroles vérifiées dans ce thème. Essayez un autre thème.' : 'Aucun extrait accessible. Vérifiez Internet, puis choisissez à nouveau le thème.');
 }
 
 async function nextSong() {
@@ -384,7 +386,7 @@ async function nextSong() {
     const roundId = state.roundId;
     state.answerPending = false;
     lastBuzzedTeam = null;
-    window.LyricsBonus?.hide();
+    window.LyricsMode?.hide();
     hideHostReview();
     stopVoiceRecognition();
     // Check if game is over
@@ -401,6 +403,7 @@ async function nextSong() {
     initAudio();
     if (window.audioContext) window.audioContext.resume();
 
+    const lyricsKind = !!window.LyricsMode?.isLyrics();
     try {
         state.isPlaying = false;
         audioPlayer.pause();
@@ -456,6 +459,7 @@ async function nextSong() {
                 buzz: null,
                 answer: null,
                 activeJoker: null,
+                lyrics: null,
                 showHintsToPlayer: state.gameMode === 'buttons',
                 jokerAvailableThisRound: jokerAvailable
             });
@@ -548,13 +552,19 @@ async function nextSong() {
             let candidate = availableSongs[Math.floor(Math.random() * availableSongs.length)];
             if (!candidate) break;
             activeTheme = candidate.sourceTheme || activeTheme;
-            state.currentSong = candidate;
+            // Copie en mode paroles : la question y est attachée sans toucher aux données du catalogue
+            state.currentSong = lyricsKind ? { ...candidate } : candidate;
+            delete state.currentSong.lyricsPuzzle;
 
             let searchArtist = state.currentSong.artist;
             if (searchArtist === "Générique" || searchArtist === "Soundtrack") searchArtist = "";
             result = await fetchPreview(state.currentSong.artist, state.currentSong.title, activeTheme, state.currentSong.brand, state.currentSong.aliases || []);
-            window.LyricsBonus?.prefetch(state.currentSong);
             if (state.roundId !== roundId || state.screen !== 'game') return;
+            if (result && result.audio && lyricsKind) {
+                const puzzle = await window.LyricsMode.puzzleQueued(state.currentSong);
+                if (state.roundId !== roundId || state.screen !== 'game') return;
+                if (puzzle) state.currentSong.lyricsPuzzle = puzzle; else result = null;
+            }
 
             if (!result || !result.audio) {
                 attempts++;
@@ -576,7 +586,8 @@ async function nextSong() {
 
             // Gérer les 4 propositions proprement
             const getDisplayTarget = (s) => s.brand || (s.artist === "Générique" || s.artist === "Soundtrack" ? s.title : s.artist);
-            let correctChoice = getDisplayTarget(state.currentSong);
+            const lyricsPuzzle = state.currentSong.lyricsPuzzle || null;
+            let correctChoice = lyricsPuzzle ? lyricsPuzzle.target : getDisplayTarget(state.currentSong);
 
             // Helper : deux labels sont-ils trop similaires ? (ex: "Aya" vs "Aya Nakamura")
             const tooSimilar = (a, b) => {
@@ -600,9 +611,17 @@ async function nextSong() {
             const addChoices = list => list.forEach(c => {
                 if (choices.length < 4 && isWrongLabel(c) && !choices.some(x => tooSimilar(x, c))) choices.push(c);
             });
-            addChoices([...(state.currentSong.hints || [])]);
-            addChoices(shuffle(Array.from(new Set(sameThemeSongs.map(getDisplayTarget)))));
+            if (lyricsPuzzle) {
+                // Mode paroles : la bonne suite de mots + 3 fausses suites tirées de la même chanson
+                choices = [lyricsPuzzle.target, ...lyricsPuzzle.decoys.slice(0, 3)];
+            } else {
+                addChoices([...(state.currentSong.hints || [])]);
+                addChoices(shuffle(Array.from(new Set(sameThemeSongs.map(getDisplayTarget)))));
+            }
             state.currentSong.hints = shuffle(choices);
+            window.LyricsMode?.hide();
+            if (lyricsPuzzle) window.LyricsMode.showQuestion(lyricsPuzzle);
+            document.getElementById('hints')?.classList.toggle('lyrics-hints', !!lyricsPuzzle);
 
             audioPlayer.src = result.audio;
             audioPlayer.load();
@@ -623,6 +642,7 @@ async function nextSong() {
                     theme: activeTheme,
                     timer: (state.currentModifier === 'fast') ? 10 : 30,
                     choices: shuffle([...state.currentSong.hints]),
+                    lyrics: window.LyricsMode?.publicData(lyricsPuzzle) || null,
                     jokers: state.jokers,
                     activeJoker: null,
                     showHintsToPlayer: state.gameMode === 'buttons',
@@ -962,7 +982,8 @@ function victory(keepPlaying = false) {
     }
 
     revealCard.classList.remove('hidden');
-    window.LyricsBonus?.show(state.currentSong);
+    document.getElementById('lyrics-play')?.classList.add('hidden');
+    if (state.currentSong.lyricsPuzzle) window.LyricsMode?.showAnswer(state.currentSong.lyricsPuzzle);
     hintsEl.classList.add('hidden');
     countdownEl.classList.add('hidden');
 

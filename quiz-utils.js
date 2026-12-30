@@ -17,6 +17,8 @@
     }
     function targetsFor(song, theme) {
         if (!song) return [];
+        // Mode « Trouver les paroles » : la réponse est la suite de mots manquants
+        if (song.lyricsPuzzle && song.lyricsPuzzle.target) return [song.lyricsPuzzle.target];
         const branded = ['disney', 'clubdorothee', 'series', 'cartoons', 'movies'].includes(theme);
         const targets = branded ? [song.brand || song.title] :
             [song.artist === 'Générique' || song.artist === 'Soundtrack' ? '' : song.artist, song.title, song.brand];
