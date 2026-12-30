@@ -3503,3 +3503,8 @@ body:has(#player-game:not(.hidden)) .preflight { display: none !important; }
 #screen-game.lyrics-on .lyrics-play { width: min(900px, 94vw); margin: 4px auto; position: relative; z-index: 2; }
 #screen-game.lyrics-on .lyrics-play .lyr-line { font-size: clamp(0.95rem, 2.1vw, 1.35rem); margin: 4px 0; }
 #screen-game.lyrics-on .lyrics-play .lyr-head { margin-bottom: 6px; }
+
+/* Choix Artiste / Paroles sur les tuiles d'accueil */
+.kind-toggle.home-kind { margin: 2px auto 10px; gap: 8px; }
+.kind-toggle.home-kind .kind-btn { padding: 7px 14px; font-size: 0.85rem; }
+.kind-info { text-align: center; opacity: 0.8; margin: 0 0 6px; font-weight: 700; }

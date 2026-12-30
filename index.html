@@ -26,7 +26,7 @@
         }
     </style>
     <title>Musical Quiz 2026</title>
-    <link rel="stylesheet" href="style.css?v=2026_v58.8">
+    <link rel="stylesheet" href="style.css?v=2026_v58.9">
     <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;600;800&display=swap" rel="stylesheet">
 </head>
 
@@ -73,6 +73,10 @@
                             <button class="solo-mode-btn active" data-solo-mode="oral">🎤 VOIX</button>
                             <button class="solo-mode-btn" data-solo-mode="buttons">🕹️ ARCADE</button>
                         </div>
+                        <div class="kind-toggle home-kind" role="group" aria-label="Que cherche-t-on ?">
+                            <button type="button" class="kind-btn active" data-kind="artist" aria-pressed="true">🎵 ARTISTE</button>
+                            <button type="button" class="kind-btn" data-kind="lyrics" aria-pressed="false">📝 PAROLES</button>
+                        </div>
                         <input type="text" id="input-solo-name" placeholder="Votre prénom..." maxlength="16" class="solo-name-input" />
                         <button id="btn-solo-mode" class="main-btn home-cta" style="background: linear-gradient(45deg, var(--accent), var(--secondary));">JOUER EN SOLO</button>
                     </div>
@@ -86,6 +90,10 @@
                             <button class="local-mode-btn active" data-local-mode="host">👋 J'ARBITRE</button>
                             <button class="local-mode-btn" data-local-mode="buttons">🕹️ ARCADE</button>
                         </div>
+                        <div class="kind-toggle home-kind" role="group" aria-label="Que cherche-t-on ?">
+                            <button type="button" class="kind-btn active" data-kind="artist" aria-pressed="true">🎵 ARTISTE</button>
+                            <button type="button" class="kind-btn" data-kind="lyrics" aria-pressed="false">📝 PAROLES</button>
+                        </div>
                         <button id="btn-create-teams" class="main-btn home-cta" style="border: 2px solid var(--secondary); background: transparent;">CRÉER LES ÉQUIPES</button>
                     </div>
 
@@ -98,6 +106,10 @@
                             <button class="mode-btn active" data-mode="oral">🎤 VOIX</button>
                             <button class="mode-btn" data-mode="host">👋 J'ARBITRE</button>
                             <button class="mode-btn" data-mode="buttons">🕹️ ARCADE</button>
+                        </div>
+                        <div class="kind-toggle home-kind" role="group" aria-label="Que cherche-t-on ?">
+                            <button type="button" class="kind-btn active" data-kind="artist" aria-pressed="true">🎵 ARTISTE</button>
+                            <button type="button" class="kind-btn" data-kind="lyrics" aria-pressed="false">📝 PAROLES</button>
                         </div>
                         <button id="btn-role-host" class="main-btn primary home-cta">CRÉER UN SALON</button>
                     </div>
@@ -119,10 +131,7 @@
         <section id="screen-themes" class="screen">
             <h2 class="section-title">Choisissez un Thème</h2>
             <label class="preparation-option"><input id="check-prepare-audio" type="checkbox" checked> Vérifier les extraits avant la partie (15 titres maximum)</label>
-            <div class="kind-toggle" role="group" aria-label="Que cherche-t-on ?">
-                <button type="button" class="kind-btn active" data-kind="artist" aria-pressed="true">🎤 Trouver l'artiste</button>
-                <button type="button" class="kind-btn" data-kind="lyrics" aria-pressed="false">📝 Trouver les paroles</button>
-            </div>
+            <p id="kind-info" class="kind-info" role="status"></p>
             <p id="preparation-status" role="status"></p>
             <div class="themes-grid">
                 <div class="theme-card" data-theme="8090">
@@ -467,16 +476,16 @@
 
     <div id="version-tag"
         style="position: fixed; bottom: 5px; right: 5px; font-size: 8px; opacity: 0.3; color: white; pointer-events: none;">
-        v58.8</div>
+        v58.9</div>
 
-    <script src="quiz-config.js?v=2026_v58.8" onerror="window.__cfgFail=true"></script>
-    <script src="songs-data.js?v=2026_v58.8"></script>
-    <script src="quiz-utils.js?v=2026_v58.8"></script>
-    <script src="script.js?v=2026_v58.8"></script>
-    <script src="reliability.js?v=2026_v58.8"></script>
-    <script src="lobby.js?v=2026_v58.8"></script>
-    <script src="lyrics.js?v=2026_v58.8"></script>
-    <script src="game.js?v=2026_v58.8"></script>
+    <script src="quiz-config.js?v=2026_v58.9" onerror="window.__cfgFail=true"></script>
+    <script src="songs-data.js?v=2026_v58.9"></script>
+    <script src="quiz-utils.js?v=2026_v58.9"></script>
+    <script src="script.js?v=2026_v58.9"></script>
+    <script src="reliability.js?v=2026_v58.9"></script>
+    <script src="lobby.js?v=2026_v58.9"></script>
+    <script src="lyrics.js?v=2026_v58.9"></script>
+    <script src="game.js?v=2026_v58.9"></script>
 </body>
 
 </html>

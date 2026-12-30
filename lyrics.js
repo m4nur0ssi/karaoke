@@ -207,6 +207,8 @@
                 b.classList.toggle('active', on);
                 b.setAttribute('aria-pressed', on ? 'true' : 'false');
             });
+            const info = document.getElementById('kind-info');
+            if (info) info.textContent = kind === 'lyrics' ? '📝 Jeu : trouver les paroles' : '🎵 Jeu : trouver l\'artiste';
         };
         buttons.forEach(b => b.addEventListener('click', () => { window.LyricsMode.setKind(b.getAttribute('data-kind')); apply(); }));
         apply();
